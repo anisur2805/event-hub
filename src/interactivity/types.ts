@@ -77,6 +77,13 @@ export interface RsvpContext {
 	manageUrl: string;
 	/** True after the visitor taps "Copy link" (transient button feedback). */
 	linkCopied: boolean;
+	/**
+	 * Copy-button label. Store-assigned ("Copied!") rather than a directive
+	 * ternary — the iAPI text directive wipes SSR content when it cannot
+	 * evaluate an expression, so the label rides the context like
+	 * successTitle does; the SSR default is seeded by PHP.
+	 */
+	copyLabel: string;
 	/** Success panel title ('You are registered.' / waitlist variant). */
 	successTitle: string;
 }

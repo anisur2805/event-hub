@@ -129,8 +129,10 @@ const { state } = store< EventHubStore >( 'event-hub', {
 			yield* rsvp( 'waitlist', el );
 		},
 		/**
-		 * 5A.1: copies the success panel's manage link. Best-effort — on
-		 * clipboard refusal the link stays selectable in the panel.
+		 * 5A.1: copies the success panel's manage link. Best-effort with a
+		 * visible fallback — on clipboard refusal (insecure origin,
+		 * permission denied) the link text is selected so a manual Ctrl/Cmd-C
+		 * works; the button never sits dead.
 		 * @param event
 		 */
 		async copyManageLink( event: Event ) {
@@ -140,11 +142,32 @@ const { state } = store< EventHubStore >( 'event-hub', {
 				return;
 			}
 			try {
+				if ( ! navigator.clipboard ) {
+					throw new Error( 'clipboard-unavailable' );
+				}
 				await navigator.clipboard.writeText( ctx.manageUrl );
 				ctx.linkCopied = true;
+				ctx.copyLabel = __( 'Copied!' );
 			} catch {
-				// Clipboard unavailable (permissions/insecure context): the
-				// anchor remains visible and selectable — no error UI needed.
+				// Clipboard unavailable or refused (insecure origin,
+				// permissions): select the link text so the visitor can copy
+				// it manually — the click still does something visible.
+				const el =
+					event?.currentTarget instanceof Element
+						? event.currentTarget
+						: null;
+				const link = el
+					?.closest< HTMLElement >( '.event-hub-rsvp__success' )
+					?.querySelector< HTMLAnchorElement >(
+						'.event-hub-rsvp__success-link'
+					);
+				if ( link ) {
+					const range = document.createRange();
+					range.selectNodeContents( link );
+					const sel = window.getSelection();
+					sel?.removeAllRanges();
+					sel?.addRange( range );
+				}
 			}
 		},
 	},

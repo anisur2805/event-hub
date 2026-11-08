@@ -623,6 +623,10 @@ final class Render_Blocks {
 			// region directive-safe (every bind target resolves in PHP, #30).
 			'manageUrl'    => '',
 			'linkCopied'   => false,
+			// Copy-button label seeded server-side so the SSR text survives
+			// (the old inline ternary is not a directive the iAPI runtime
+			// evaluates — hydration wiped the label to an empty button).
+			'copyLabel'    => __( 'Copy link', 'event-hub' ),
 			// Filled by the store alongside manageUrl; SSR default stays ''
 			// because the panel itself is hidden until the 201 arrives.
 			'successTitle' => '',
@@ -858,7 +862,7 @@ final class Render_Blocks {
 						type="button"
 						class="event-hub-rsvp__button event-hub-rsvp__button--copy"
 						data-wp-on--click="actions.copyManageLink"
-						data-wp-text="context.linkCopied ? '<?php echo esc_js( __( 'Copied!', 'event-hub' ) ); ?>' : '<?php echo esc_js( __( 'Copy link', 'event-hub' ) ); ?>'"
+						data-wp-text="context.copyLabel"
 					><?php esc_html_e( 'Copy link', 'event-hub' ); ?></button>
 				</p>
 			</div>
@@ -2202,7 +2206,7 @@ final class Render_Blocks {
 			'Keep this link — it manages your booking.' => __( 'Keep this link — it manages your booking.', 'event-hub' ),
 			'Copy link'                                 => __( 'Copy link', 'event-hub' ),
 			'Copied!'                                   => __( 'Copied!', 'event-hub' ),
-			'You can also cancel or rename from the link at any time.' => __( 'You can also cancel or rename from the link at any time.', 'event-hub' ),
+			'You can also cancel or rename from this link at any time.' => __( 'You can also cancel or rename from this link at any time.', 'event-hub' ),
 			/* translators: 1: number going, 2: total capacity. */
 			'%1$s of %2$s spots filled'                 => __( '%1$s of %2$s spots filled', 'event-hub' ),
 		);

@@ -252,6 +252,14 @@ class Render_Blocks_Card_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'data-wp-bind--hidden', $out );
 		$this->assertStringContainsString( 'actions.copyManageLink', $out );
 
+		// Copy button: the label rides a simple-path context binding seeded
+		// by PHP ('Copy link') and flipped by the store ('Copied!'). A
+		// directive ternary is NOT evaluated by the iAPI runtime — hydration
+		// wiped the SSR label to an empty button (user-reported).
+		$this->assertStringContainsString( 'data-wp-text="context.copyLabel"', $out );
+		$this->assertStringNotContainsString( "linkCopied ?", $out );
+		$this->assertStringContainsString( '>Copy link</button>', $out );
+
 		// Server default keeps it hidden and tokenless.
 		$this->assertStringContainsString( '"manageUrl":""', $out );
 		$this->assertStringContainsString( '"successTitle":""', $out );
