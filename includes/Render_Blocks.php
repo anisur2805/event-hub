@@ -1634,8 +1634,14 @@ final class Render_Blocks {
 			echo self::calendar_links( $s );
 			?>
 			<?php
-			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- render_rsvp_button() escapes internally.
-			echo self::render_rsvp_button( (int) $s['id'] );
+			// Yield to an author-placed rsvp-button block: the content already
+			// carries a form for this event, so the template never appends a
+			// second one (user-reported double form). Empty content still gets
+			// the built-in form — new events need zero author action.
+			if ( ! has_block( 'event-hub/rsvp-button', $post ) ) {
+				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- render_rsvp_button() escapes internally.
+				echo self::render_rsvp_button( (int) $s['id'] );
+			}
 			?>
 		</article>
 		<?php

@@ -262,6 +262,47 @@ class Render_Blocks_Card_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Keep this link', $out );
 	}
 
+	/**
+	 * Dedupe guard (user-reported double form): when the event content
+	 * already embeds an rsvp-button block, render_single_event() yields to
+	 * it — the built-in form is not appended a second time. Empty content
+	 * still gets the built-in form.
+	 *
+	 * @return void
+	 */
+	public function test_single_event_yields_to_content_rsvp_block(): void {
+		$id   = $this->make_event( '2099-06-01 18:00:00', '2099-06-01 20:00:00' );
+		$post = get_post( $id );
+		$this->assertInstanceOf( \WP_Post::class, $post );
+
+		// Empty content: the built-in form IS present.
+		$plain = Render_Blocks::render_single_event( $post );
+		$this->assertSame( 1, substr_count( $plain, 'data-wp-interactive="event-hub"' ) );
+
+		// Content carrying the block: no second form from the template.
+		// the_content() inside render_single_event() reads the global loop
+		// post (the real template sets it via the_post()); mirror that here
+		// or the filtered content would come from the stale pre-update post.
+		wp_update_post(
+			array(
+				'ID'           => $id,
+				'post_content' => '<!-- wp:event-hub/rsvp-button {"eventId":' . $id . '} /-->',
+			)
+		);
+		$updated = get_post( $id );
+		$this->assertInstanceOf( \WP_Post::class, $updated );
+		$GLOBALS['post'] = $updated;
+		setup_postdata( $updated );
+		$with_block = Render_Blocks::render_single_event( $updated );
+		wp_reset_postdata();
+
+		$this->assertSame(
+			1,
+			substr_count( $with_block, 'data-wp-interactive="event-hub"' ),
+			'exactly one RSVP region when content carries the block'
+		);
+	}
+
 	/* ---------------------------------------------------------------------
 	 * 5A.3: add-to-calendar links on the single-event view.
 	 * ------------------------------------------------------------------- */
