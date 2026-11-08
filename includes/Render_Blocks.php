@@ -724,8 +724,11 @@ final class Render_Blocks {
 				</p>
 			<?php endif; ?>
 			<?php if ( $summary['rsvpOpen'] || $full ) : ?>
-				<div class="event-hub-rsvp__form">
-						<label class="event-hub-rsvp__label" for="event-hub-name-<?php echo esc_attr( (string) $event_id ); ?>"><?php esc_html_e( 'Name', 'event-hub' ); ?></label>
+				<div
+					class="event-hub-rsvp__form"
+					data-wp-bind--hidden="context.manageUrl"
+				>
+					<label class="event-hub-rsvp__label" for="event-hub-name-<?php echo esc_attr( (string) $event_id ); ?>"><?php esc_html_e( 'Name', 'event-hub' ); ?></label>
 						<input
 							id="event-hub-name-<?php echo esc_attr( (string) $event_id ); ?>"
 							class="event-hub-rsvp__input"
@@ -825,24 +828,31 @@ final class Render_Blocks {
 			<p class="event-hub-rsvp__feedback" data-wp-text="context.feedback"></p>
 			<?php
 			/*
-			 * 5A.1 success panel. Hidden server-side (empty manageUrl +
-			 * hidden class); the store fills the URL from the 201 and both
-			 * binds flip together. Without JS it never renders visible —
-			 * the form above stays the RSVP surface (no-JS honesty, #30).
-			 * The confirmation emails stay opt-in: this panel works either
-			 * way, because the token came in the 201 body.
+			 * 5A.1 success panel (redesigned): the region flips to a single
+			 * confirmation card — the form fields + button collapse (hidden
+			 * binding on the form wrapper) and the panel takes the floor.
+			 * Hidden server-side (empty manageUrl + hidden class); the store
+			 * fills the URL from the 201 and both binds flip together. Without
+			 * JS it never renders visible — the form above stays the RSVP
+			 * surface (no-JS honesty, #30). The confirmation emails stay
+			 * opt-in: this panel works either way, because the token came in
+			 * the 201 body.
 			 */
 			?>
 			<div
 				class="event-hub-rsvp__success"
+				role="status"
 				data-wp-bind--hidden="!context.manageUrl"
 				data-wp-class--event-hub-rsvp__success--active="context.manageUrl"
 			>
 				<p class="event-hub-rsvp__success-title" data-wp-text="context.successTitle"></p>
 				<p class="event-hub-rsvp__success-help"><?php esc_html_e( 'Keep this link — it manages your booking.', 'event-hub' ); ?></p>
-				<p class="event-hub-rsvp__success-link">
-					<a data-wp-bind--href="context.manageUrl" data-wp-text="context.manageUrl" href=""></a>
-				</p>
+				<a
+					class="event-hub-rsvp__success-link"
+					data-wp-bind--href="context.manageUrl"
+					href=""
+				><?php esc_html_e( 'Manage your booking', 'event-hub' ); ?></a>
+				<p class="event-hub-rsvp__success-hint"><?php esc_html_e( 'You can also cancel or rename from this link at any time.', 'event-hub' ); ?></p>
 				<p>
 					<button
 						type="button"
@@ -851,7 +861,6 @@ final class Render_Blocks {
 						data-wp-text="context.linkCopied ? '<?php echo esc_js( __( 'Copied!', 'event-hub' ) ); ?>' : '<?php echo esc_js( __( 'Copy link', 'event-hub' ) ); ?>'"
 					><?php esc_html_e( 'Copy link', 'event-hub' ); ?></button>
 				</p>
-				<p class="event-hub-rsvp__success-hint"><?php esc_html_e( 'You can also cancel or rename from the link at any time.', 'event-hub' ); ?></p>
 			</div>
 			<noscript>
 				<p class="event-hub-rsvp__noscript"><?php esc_html_e( 'Enable JavaScript to RSVP.', 'event-hub' ); ?></p>

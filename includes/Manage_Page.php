@@ -94,9 +94,27 @@ final class Manage_Page {
 			? ( new Rsvp_Repository() )->waitlist_position( (int) $event_hub_row['id'] )
 			: 0;
 
+		// Style the page on the plugin's card vocabulary (redesign): the
+		// shared sheet is registered by register_front_styles() on
+		// wp_enqueue_scripts (still pending — template_include runs before
+		// wp_head), so a late-added callback runs after registration.
+		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue' ) );
+
 		require EVENT_HUB_DIR . 'includes/templates/manage-rsvp.php';
 
 		return '';
+	}
+
+	/**
+	 * Enqueues the shared front-end stylesheet for the manage page (guarded
+	 * like Single_Template::enqueue() — no-op when the build has not run).
+	 *
+	 * @return void
+	 */
+	public function enqueue(): void {
+		if ( wp_style_is( 'event-hub-blocks', 'registered' ) ) {
+			wp_enqueue_style( 'event-hub-blocks' );
+		}
 	}
 
 	/**

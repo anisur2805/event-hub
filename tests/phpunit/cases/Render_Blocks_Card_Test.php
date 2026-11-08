@@ -260,6 +260,14 @@ class Render_Blocks_Card_Test extends WP_UnitTestCase {
 
 		// The seeded client strings are present in the state.
 		$this->assertStringContainsString( 'Keep this link', $out );
+
+		// Redesign: the link is a human-labeled call to action, the raw
+		// token URL never splashes into the text; the form collapses via
+		// its own hidden binding when the panel activates.
+		$this->assertStringContainsString( 'event-hub-rsvp__success-link', $out );
+		$this->assertStringContainsString( 'Manage your booking', $out );
+		$this->assertStringContainsString( 'data-wp-bind--href="context.manageUrl"', $out );
+		$this->assertSame( 1, substr_count( $out, 'data-wp-bind--hidden="context.manageUrl"' ), 'form wrapper carries the collapse binding' );
 	}
 
 	/**

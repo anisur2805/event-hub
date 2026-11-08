@@ -28,7 +28,9 @@
  * wrapper — tokens must live on the card itself for those pages. */
 .event-hub-card,
 .event-hub-archive,
-.event-hub-archive__grid {
+.event-hub-archive__grid,
+/* Manage-booking page (?eh_manage=): themed on the same vocabulary. */
+.eh-manage__card {
 	--eh-accent: var( --wp--preset--color--accent, #2563eb );
 	--eh-surface: var( --wp--preset--color--base, #ffffff );
 	--eh-ink: var( --wp--preset--color--contrast, #111827 );
@@ -668,8 +670,10 @@ a.event-hub-rsvp__register {
 }
 
 /* 5A.1 success panel: hidden until the store fills context.manageUrl
- * (data-wp-bind--hidden carries the reveal; the class binding adds the
- * accent border). Server-default is hidden, so no-JS never sees it. */
+ * (data-wp-bind--hidden carries the reveal). Server-default is hidden, so
+ * no-JS never sees it. Active: the confirmation takes the floor as a tinted
+ * card while the form fields collapse (the form's own hidden binding) —
+ * one surface, not form + link splash stacked. */
 .event-hub-rsvp__success {
 	display: none;
 }
@@ -677,10 +681,19 @@ a.event-hub-rsvp__register {
 .event-hub-rsvp__success--active {
 	display: flex;
 	flex-direction: column;
-	gap: 0.5rem;
+	gap: 0.35rem;
 	margin: 0;
-	padding-block-start: 0.75rem;
-	border-block-start: 1px solid var( --eh-line );
+	padding: 0.9rem 1rem;
+	border: 1px solid var( --eh-line );
+	border-inline-start: 3px solid var( --eh-accent );
+	border-radius: var( --eh-radius );
+	background: var( --eh-surface );
+}
+
+/* The sibling form carries data-wp-bind--hidden as well; display:flex
+ * would defeat the UA [hidden] rule without this explicit pair. */
+.event-hub-rsvp__form[hidden] {
+	display: none;
 }
 
 .event-hub-rsvp__success-title {
@@ -697,25 +710,22 @@ a.event-hub-rsvp__register {
 }
 
 .event-hub-rsvp__success-link {
-	margin: 0;
+	align-self: flex-start;
+	color: var( --eh-accent );
 	font-size: var( --eh-font-s );
-	overflow-wrap: anywhere;
+	font-weight: 600;
+	text-decoration: none;
 
-	a {
-		color: var( --eh-accent );
-		font-weight: 600;
-		text-decoration: none;
-
-		&:focus-visible,
-		&:hover {
-			text-decoration: underline;
-		}
+	&:focus-visible,
+	&:hover {
+		text-decoration: underline;
 	}
 }
 
 .event-hub-rsvp__button--copy {
 	width: auto;
 	align-self: flex-start;
+	margin-block-start: 0.25rem;
 }
 
 /* Honeypot trap field (T15): in the DOM for bots, clipped away
@@ -728,6 +738,223 @@ a.event-hub-rsvp__register {
 	left: -9999px;
 	overflow: hidden;
 	pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+ * 4b. Manage-booking page (?eh_manage=<token>, DECISIONS #39)
+ * Theme-agnostic card on the shared token vocabulary: a single centered
+ * column — status notice, booking details, name form, cancel zone.
+ * ----------------------------------------------------------------------- */
+
+.eh-manage__card {
+	max-width: 40rem;
+	margin-inline: auto;
+	padding: 2rem 1.5rem 1.5rem;
+	border: 1px solid var( --eh-line );
+	border-radius: var( --eh-radius );
+	background: var( --eh-surface );
+	box-shadow: 0 1px 2px rgb( 15 23 42 / 0.04 ), 0 4px 12px rgb( 15 23 42 / 0.04 );
+	box-sizing: border-box;
+}
+
+.eh-manage__title {
+	margin: 0 0 1rem;
+	font-size: 1.5rem;
+	line-height: 1.2;
+}
+
+.eh-manage__event {
+	margin: 0 0 0.75rem;
+	font-size: 1.15rem;
+	line-height: 1.3;
+}
+
+/* Invalid-link greeting: quiet, not alarming. */
+.eh-manage__lead {
+	margin: 0;
+	color: var( --eh-muted );
+}
+
+/* Status notice: tinted band keyed by state class (ok states accent-tinted,
+ * problem states the same warm pair the pills use). Text inside <p>. */
+.eh-manage__notice {
+	margin: 0 0 1rem;
+	padding: 0.7rem 1rem;
+	border: 1px solid var( --eh-line );
+	border-inline-start: 3px solid var( --eh-accent );
+	border-radius: var( --eh-radius-s );
+	background: var( --eh-surface );
+
+	p {
+		margin: 0;
+		font-size: var( --eh-font-s );
+		font-weight: 600;
+	}
+}
+
+.eh-manage__notice--invalid,
+.eh-manage__notice--expired,
+.eh-manage__notice--error {
+	border-inline-start-color: #b91c1c;
+}
+
+.eh-manage__notice--invalid p,
+.eh-manage__notice--expired p,
+.eh-manage__notice--error p {
+	color: #b91c1c;
+}
+
+.eh-manage__booking {
+	padding-block-end: 1.25rem;
+	border-block-end: 1px solid var( --eh-line );
+}
+
+.eh-manage__details {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 2.5rem;
+	margin: 0 0 0.75rem;
+}
+
+.eh-manage__detail dt {
+	margin: 0 0 0.15rem;
+	color: var( --eh-muted );
+	font-size: var( --eh-font-s );
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	text-transform: uppercase;
+}
+
+.eh-manage__detail dd {
+	margin: 0;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.eh-manage__email {
+	color: var( --eh-muted );
+	font-weight: 400;
+}
+
+.eh-manage__online {
+	margin-block-start: 0.75rem;
+	padding: 0.7rem 1rem;
+	border: 1px solid var( --eh-line );
+	border-inline-start: 3px solid var( --eh-accent );
+	border-radius: var( --eh-radius-s );
+	background: var( --eh-surface );
+	font-size: var( --eh-font-s );
+}
+
+.eh-manage__online-label {
+	margin: 0 0 0.15rem;
+	font-weight: 700;
+}
+
+.eh-manage__online-link {
+	color: var( --eh-accent );
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.eh-manage__online-hint {
+	margin: 0.25rem 0 0;
+	color: var( --eh-muted );
+	font-size: var( --eh-font-s );
+}
+
+.eh-manage__section {
+	padding-block-start: 1.25rem;
+
+	& + & {
+		padding-block-start: 1rem;
+		margin-block-start: 1rem;
+		border-block-start: 1px solid var( --eh-line );
+	}
+}
+
+.eh-manage__section-title {
+	margin: 0 0 0.6rem;
+	font-size: 1.05rem;
+}
+
+.eh-manage__cancel-lead {
+	margin: 0 0 0.75rem;
+	color: var( --eh-muted );
+	font-size: var( --eh-font-s );
+}
+
+.eh-manage__form {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0.5rem;
+}
+
+.eh-manage__label {
+	font-size: var( --eh-font-s );
+	font-weight: 600;
+}
+
+.eh-manage__input {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 22rem;
+	padding: 0.5rem 0.7rem;
+	border: 1px solid var( --eh-line );
+	border-radius: var( --eh-radius-s );
+	background: var( --eh-surface );
+	color: var( --eh-ink );
+	font-size: var( --eh-font );
+	font-family: inherit;
+
+	&:focus-visible {
+		outline: 2px solid var( --eh-accent );
+		outline-offset: 2px;
+	}
+}
+
+.eh-manage__button {
+	padding: 0.55rem 1.25rem;
+	border: 1px solid transparent;
+	border-radius: var( --eh-radius-s );
+	background: var( --eh-accent );
+	color: #fff;
+	font-size: var( --eh-font-s );
+	font-weight: 600;
+	font-family: inherit;
+	cursor: pointer;
+	transition: filter 0.15s ease;
+
+	&:hover {
+		filter: brightness( 0.92 );
+	}
+
+	&:focus-visible {
+		outline: 2px solid var( --eh-ink );
+		outline-offset: 2px;
+		filter: none;
+	}
+}
+
+/* Destructive action: quiet outline until hover, so cancel never competes
+ * with the primary save action for attention. */
+.eh-manage__button--danger {
+	background: var( --eh-surface );
+	color: #b91c1c;
+	border-color: #b91c1c;
+
+	&:hover {
+		background: #b91c1c;
+		color: #fff;
+		filter: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.eh-manage__button {
+		transition: none;
+	}
 }
 
 /* --------------------------------------------------------------------------

@@ -609,7 +609,7 @@ class Virtual_Event_Test extends WP_UnitTestCase {
 		$page->maybe_render( 'index.php' );
 		$going_html = (string) ob_get_clean();
 
-		$this->assertStringContainsString( 'Join online:', $going_html );
+		$this->assertStringContainsString( 'Join online', $going_html );
 		$this->assertStringContainsString( 'href="https://meet.example.org/room-42"', $going_html );
 
 		$_GET['eh_manage'] = $wait['token'];
@@ -618,7 +618,7 @@ class Virtual_Event_Test extends WP_UnitTestCase {
 		$page->maybe_render( 'index.php' );
 		$wait_html = (string) ob_get_clean();
 
-		$this->assertStringNotContainsString( 'Join online:', $wait_html );
+		$this->assertStringNotContainsString( 'Join online', $wait_html );
 		$this->assertStringNotContainsString( 'meet.example.org', $wait_html );
 
 		unset( $_GET['eh_manage'] );

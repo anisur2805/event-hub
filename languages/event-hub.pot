@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-07T15:40:57+00:00\n"
+"POT-Creation-Date: 2026-11-08T14:26:07+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: event-hub\n"
@@ -37,7 +37,7 @@ msgstr ""
 #: includes/Admin_Columns.php:56
 #: includes/Admin_Columns.php:65
 #: includes/Plugin.php:409
-#: includes/Render_Blocks.php:1011
+#: includes/Render_Blocks.php:1019
 #: build/admin/event-details.js:1
 msgid "Venue"
 msgstr ""
@@ -298,7 +298,7 @@ msgstr ""
 
 #: includes/Admin_Page.php:493
 #: includes/Dashboard_Widget.php:90
-#: includes/Render_Blocks.php:1050
+#: includes/Render_Blocks.php:1058
 msgid "No upcoming events."
 msgstr ""
 
@@ -328,8 +328,8 @@ msgstr ""
 #: includes/Notifier.php:363
 #: includes/Privacy.php:108
 #: includes/Render_Blocks.php:499
-#: includes/Render_Blocks.php:2182
-#: includes/templates/manage-rsvp.php:78
+#: includes/Render_Blocks.php:2196
+#: includes/templates/manage-rsvp.php:86
 #: build/admin/index.js:1
 msgid "Waitlist"
 msgstr ""
@@ -347,8 +347,8 @@ msgstr ""
 
 #: includes/Admin_Page.php:531
 #: includes/Privacy.php:98
-#: includes/Render_Blocks.php:728
-#: includes/templates/manage-rsvp.php:114
+#: includes/Render_Blocks.php:731
+#: includes/templates/manage-rsvp.php:123
 #: build/admin/index.js:3
 #: build/blocks/rsvp-button/index.js:1
 msgid "Name"
@@ -356,7 +356,7 @@ msgstr ""
 
 #: includes/Admin_Page.php:532
 #: includes/Privacy.php:102
-#: includes/Render_Blocks.php:738
+#: includes/Render_Blocks.php:741
 #: build/admin/index.js:3
 #: build/blocks/rsvp-button/index.js:1
 msgid "Email"
@@ -364,13 +364,15 @@ msgstr ""
 
 #: includes/Admin_Page.php:533
 #: includes/Privacy.php:112
-#: includes/Render_Blocks.php:753
+#: includes/Render_Blocks.php:756
+#: includes/templates/manage-rsvp.php:94
 #: build/admin/index.js:3
 msgid "Seats"
 msgstr ""
 
 #: includes/Admin_Page.php:534
 #: includes/Privacy.php:106
+#: includes/templates/manage-rsvp.php:74
 #: build/admin/event-details.js:1
 #: build/admin/index.js:1
 #: build/admin/index.js:3
@@ -425,7 +427,7 @@ msgstr[1] ""
 #: includes/Notifier.php:221
 #: includes/Notifier.php:364
 #: includes/Privacy.php:109
-#: includes/templates/manage-rsvp.php:81
+#: includes/templates/manage-rsvp.php:89
 #: build/admin/index.js:1
 msgid "Going"
 msgstr ""
@@ -464,19 +466,19 @@ msgstr ""
 msgid "This RSVP form has expired — please reload the page and try again."
 msgstr ""
 
-#: includes/Manage_Page.php:112
-#: includes/Manage_Page.php:124
 #: includes/Manage_Page.php:130
+#: includes/Manage_Page.php:142
+#: includes/Manage_Page.php:148
 #: includes/Rest_Controller.php:767
 #: includes/Rest_Controller.php:771
 #: includes/Rest_Controller.php:793
 #: includes/Rest_Controller.php:805
-#: includes/templates/manage-rsvp.php:36
-#: includes/templates/manage-rsvp.php:53
+#: includes/templates/manage-rsvp.php:39
+#: includes/templates/manage-rsvp.php:57
 msgid "This management link is not valid."
 msgstr ""
 
-#: includes/Manage_Page.php:118
+#: includes/Manage_Page.php:136
 msgid "Your session expired. Please go back and reload the page."
 msgstr ""
 
@@ -531,7 +533,7 @@ msgstr ""
 #: includes/Notifier.php:143
 #: includes/Notifier.php:241
 #: includes/Notifier.php:574
-#: includes/templates/manage-rsvp.php:101
+#: includes/templates/manage-rsvp.php:110
 msgid "This link is for you — please do not share it."
 msgstr ""
 
@@ -834,66 +836,66 @@ msgid "Online"
 msgstr ""
 
 #: includes/Render_Blocks.php:466
-#: includes/Render_Blocks.php:2177
+#: includes/Render_Blocks.php:2191
 #: build/admin/event-details.js:1
 msgid "Cancelled"
 msgstr ""
 
 #: includes/Render_Blocks.php:467
-#: includes/Render_Blocks.php:2178
+#: includes/Render_Blocks.php:2192
 #: build/admin/event-details.js:1
 msgid "Postponed"
 msgstr ""
 
 #: includes/Render_Blocks.php:475
-#: includes/Render_Blocks.php:2184
+#: includes/Render_Blocks.php:2198
 msgid "Past"
 msgstr ""
 
 #: includes/Render_Blocks.php:485
-#: includes/Render_Blocks.php:2176
+#: includes/Render_Blocks.php:2190
 msgid "Closed"
 msgstr ""
 
 #: includes/Render_Blocks.php:506
-#: includes/Render_Blocks.php:2183
+#: includes/Render_Blocks.php:2197
 msgid "Sold out"
 msgstr ""
 
 #: includes/Render_Blocks.php:514
-#: includes/Render_Blocks.php:2181
+#: includes/Render_Blocks.php:2195
 msgid "Few spots left"
 msgstr ""
 
 #: includes/Render_Blocks.php:521
-#: includes/Render_Blocks.php:2175
+#: includes/Render_Blocks.php:2189
 msgid "Open"
 msgstr ""
 
 #: includes/Render_Blocks.php:643
-#: includes/Render_Blocks.php:2151
+#: includes/Render_Blocks.php:2165
 msgid "This event has already taken place."
 msgstr ""
 
 #: includes/Render_Blocks.php:661
-#: includes/Render_Blocks.php:2179
+#: includes/Render_Blocks.php:2193
 #: includes/Rsvp_Repository.php:134
 #: includes/Rsvp_Repository.php:569
 msgid "This event has been cancelled."
 msgstr ""
 
 #: includes/Render_Blocks.php:662
-#: includes/Render_Blocks.php:2180
+#: includes/Render_Blocks.php:2194
 msgid "This event has been postponed — the new date will be announced."
 msgstr ""
 
 #: includes/Render_Blocks.php:679
-#: includes/Render_Blocks.php:2186
+#: includes/Render_Blocks.php:2200
 msgid "RSVPs have not opened yet."
 msgstr ""
 
 #: includes/Render_Blocks.php:679
-#: includes/Render_Blocks.php:2185
+#: includes/Render_Blocks.php:2199
 msgid "RSVPs are closed."
 msgstr ""
 
@@ -901,139 +903,142 @@ msgstr ""
 msgid "Register"
 msgstr ""
 
-#: includes/Render_Blocks.php:769
+#: includes/Render_Blocks.php:772
 msgid "Phone (optional)"
 msgstr ""
 
-#: includes/Render_Blocks.php:780
+#: includes/Render_Blocks.php:783
 msgid "Note for the organizer (optional)"
 msgstr ""
 
-#: includes/Render_Blocks.php:816
+#: includes/Render_Blocks.php:819
 msgid "Join waitlist"
 msgstr ""
 
-#: includes/Render_Blocks.php:823
+#: includes/Render_Blocks.php:826
 #: build/blocks/rsvp-button/index.js:1
 msgid "RSVP"
 msgstr ""
 
-#: includes/Render_Blocks.php:842
-#: includes/Render_Blocks.php:2187
+#: includes/Render_Blocks.php:848
+#: includes/Render_Blocks.php:2201
 msgid "Keep this link — it manages your booking."
 msgstr ""
 
-#: includes/Render_Blocks.php:851
-#: includes/Render_Blocks.php:2189
-msgid "Copied!"
-msgstr ""
-
-#: includes/Render_Blocks.php:851
-#: includes/Render_Blocks.php:852
-#: includes/Render_Blocks.php:2188
-msgid "Copy link"
+#: includes/Render_Blocks.php:853
+msgid "Manage your booking"
 msgstr ""
 
 #: includes/Render_Blocks.php:854
-#: includes/Render_Blocks.php:2190
-msgid "You can also cancel or rename from the link at any time."
+msgid "You can also cancel or rename from this link at any time."
 msgstr ""
 
-#: includes/Render_Blocks.php:857
+#: includes/Render_Blocks.php:860
+#: includes/Render_Blocks.php:2203
+msgid "Copied!"
+msgstr ""
+
+#: includes/Render_Blocks.php:860
+#: includes/Render_Blocks.php:861
+#: includes/Render_Blocks.php:2202
+msgid "Copy link"
+msgstr ""
+
+#: includes/Render_Blocks.php:865
 msgid "Enable JavaScript to RSVP."
 msgstr ""
 
 #. translators: %s: number of events found.
-#: includes/Render_Blocks.php:952
-#: includes/Render_Blocks.php:2172
+#: includes/Render_Blocks.php:960
+#: includes/Render_Blocks.php:2186
 #, php-format
 msgid "%s event found"
 msgid_plural "%s events found"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/Render_Blocks.php:997
+#: includes/Render_Blocks.php:1005
 msgid "Category"
 msgstr ""
 
-#: includes/Render_Blocks.php:1004
+#: includes/Render_Blocks.php:1012
 #: build/blocks/event-list/index.js:1
 msgid "All categories"
 msgstr ""
 
-#: includes/Render_Blocks.php:1018
+#: includes/Render_Blocks.php:1026
 msgid "All venues"
 msgstr ""
 
-#: includes/Render_Blocks.php:1024
+#: includes/Render_Blocks.php:1032
 msgid "Search"
 msgstr ""
 
-#: includes/Render_Blocks.php:1031
+#: includes/Render_Blocks.php:1039
 msgid "Keyword…"
 msgstr ""
 
-#: includes/Render_Blocks.php:1033
+#: includes/Render_Blocks.php:1041
 msgid "Month"
 msgstr ""
 
-#: includes/Render_Blocks.php:1041
+#: includes/Render_Blocks.php:1049
 msgid "Apply"
 msgstr ""
 
-#: includes/Render_Blocks.php:1084
+#: includes/Render_Blocks.php:1092
 msgid "View details"
 msgstr ""
 
-#: includes/Render_Blocks.php:1308
+#: includes/Render_Blocks.php:1316
 msgid "No events this month."
 msgstr ""
 
-#: includes/Render_Blocks.php:1388
+#: includes/Render_Blocks.php:1396
 msgid "Use the month links to browse other months."
 msgstr ""
 
 #. translators: %s: number of events.
-#: includes/Render_Blocks.php:1405
+#: includes/Render_Blocks.php:1413
 #, php-format
 msgid "%s event this month"
 msgid_plural "%s events this month"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/Render_Blocks.php:1512
+#: includes/Render_Blocks.php:1520
 msgid "Add to Google Calendar"
 msgstr ""
 
-#: includes/Render_Blocks.php:1513
+#: includes/Render_Blocks.php:1521
 msgid "Add to Outlook"
 msgstr ""
 
-#: includes/Render_Blocks.php:1606
+#: includes/Render_Blocks.php:1614
 msgid "Takes place online — joining details are sent to confirmed attendees."
 msgstr ""
 
 #. translators: %s: number of events.
-#: includes/Render_Blocks.php:1685
+#: includes/Render_Blocks.php:1699
 #: build/blocks/event-categories/index.js:2
 msgid "No categories yet."
 msgstr ""
 
 #. translators: %s: number of events in the category.
-#: includes/Render_Blocks.php:1698
+#: includes/Render_Blocks.php:1712
 #, php-format
 msgctxt "category count wrapper"
 msgid "(%s)"
 msgstr ""
 
-#: includes/Render_Blocks.php:1767
-#: includes/Render_Blocks.php:2166
+#: includes/Render_Blocks.php:1781
+#: includes/Render_Blocks.php:2180
 msgid "Be the first to RSVP."
 msgstr ""
 
 #. translators: 1: number going, 2: number of waitlisted seats.
-#: includes/Render_Blocks.php:1775
-#: includes/Render_Blocks.php:2155
+#: includes/Render_Blocks.php:1789
+#: includes/Render_Blocks.php:2169
 #, php-format
 msgctxt "event count line"
 msgid "%1$s going · %2$s seat waitlisted"
@@ -1042,71 +1047,75 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: number going, 2: total capacity.
-#: includes/Render_Blocks.php:2114
-#: includes/Render_Blocks.php:2192
+#: includes/Render_Blocks.php:2128
+#: includes/Render_Blocks.php:2206
 #, php-format
 msgid "%1$s of %2$s spots filled"
 msgstr ""
 
-#: includes/Render_Blocks.php:2144
+#: includes/Render_Blocks.php:2158
 msgid "Please enter your name."
 msgstr ""
 
-#: includes/Render_Blocks.php:2145
+#: includes/Render_Blocks.php:2159
 msgid "Please enter a valid email address."
 msgstr ""
 
-#: includes/Render_Blocks.php:2146
+#: includes/Render_Blocks.php:2160
 msgid "You're already registered."
 msgstr ""
 
-#: includes/Render_Blocks.php:2147
+#: includes/Render_Blocks.php:2161
 msgid "You are registered."
 msgstr ""
 
-#: includes/Render_Blocks.php:2148
+#: includes/Render_Blocks.php:2162
 msgid "You are on the waitlist."
 msgstr ""
 
-#: includes/Render_Blocks.php:2149
+#: includes/Render_Blocks.php:2163
 msgid "This event is full — join the waitlist."
 msgstr ""
 
-#: includes/Render_Blocks.php:2150
+#: includes/Render_Blocks.php:2164
 msgid "Too many attempts — try again in a few minutes."
 msgstr ""
 
-#: includes/Render_Blocks.php:2152
+#: includes/Render_Blocks.php:2166
 msgid "Something went wrong — please try again."
 msgstr ""
 
-#: includes/Render_Blocks.php:2153
+#: includes/Render_Blocks.php:2167
 msgid "Could not load events — please try again."
 msgstr ""
 
 #. translators: 1: number going, 2: number of waitlisted seats.
-#: includes/Render_Blocks.php:2161
+#: includes/Render_Blocks.php:2175
 #, php-format
 msgctxt "event count line"
 msgid "%1$s going · %2$s seats waitlisted"
 msgstr ""
 
 #. translators: %s: number of attendees.
-#: includes/Render_Blocks.php:2168
+#: includes/Render_Blocks.php:2182
 #, php-format
 msgid "%s person going"
 msgstr ""
 
 #. translators: %s: number of attendees.
-#: includes/Render_Blocks.php:2170
+#: includes/Render_Blocks.php:2184
 #, php-format
 msgid "%s people going"
 msgstr ""
 
 #. translators: %s: number of events.
-#: includes/Render_Blocks.php:2174
+#: includes/Render_Blocks.php:2188
 #, php-format
 msgid "%s events found"
+msgstr ""
+
+#: includes/Render_Blocks.php:2204
+msgid "You can also cancel or rename from the link at any time."
 msgstr ""
 
 #: includes/Rest_Controller.php:584
@@ -1282,61 +1291,57 @@ msgstr ""
 msgid "Next"
 msgstr ""
 
-#: includes/templates/manage-rsvp.php:34
+#: includes/templates/manage-rsvp.php:37
 msgid "Your RSVP has been cancelled."
 msgstr ""
 
-#: includes/templates/manage-rsvp.php:35
+#: includes/templates/manage-rsvp.php:38
 msgid "Your changes have been saved."
 msgstr ""
 
-#: includes/templates/manage-rsvp.php:37
+#: includes/templates/manage-rsvp.php:40
 msgid "Your session expired. Please reload the page and try again."
 msgstr ""
 
-#: includes/templates/manage-rsvp.php:38
+#: includes/templates/manage-rsvp.php:41
 msgid "Something went wrong. Please try again."
 msgstr ""
 
-#: includes/templates/manage-rsvp.php:44
+#: includes/templates/manage-rsvp.php:48
 msgid "Manage your RSVP"
 msgstr ""
 
-#: includes/templates/manage-rsvp.php:62
-msgid "Attendee:"
-msgstr ""
-
 #: includes/templates/manage-rsvp.php:67
-msgid "Status:"
+msgid "Attendee"
 msgstr ""
 
 #. translators: %d: FIFO waitlist position.
-#: includes/templates/manage-rsvp.php:73
+#: includes/templates/manage-rsvp.php:81
 #, php-format
 msgid "Waitlist #%d"
 msgstr ""
 
-#: includes/templates/manage-rsvp.php:85
-msgid "Seats:"
-msgstr ""
-
-#: includes/templates/manage-rsvp.php:98
-msgid "Join online:"
-msgstr ""
-
 #: includes/templates/manage-rsvp.php:108
-msgid "Update your name"
+msgid "Join online"
 msgstr ""
 
 #: includes/templates/manage-rsvp.php:118
+msgid "Update your name"
+msgstr ""
+
+#: includes/templates/manage-rsvp.php:126
 msgid "Save name"
 msgstr ""
 
-#: includes/templates/manage-rsvp.php:123
+#: includes/templates/manage-rsvp.php:131
 msgid "Cancel your RSVP"
 msgstr ""
 
-#: includes/templates/manage-rsvp.php:128
+#: includes/templates/manage-rsvp.php:132
+msgid "Cancelling frees your seats. If the event is full, the next person on the waitlist takes them."
+msgstr ""
+
+#: includes/templates/manage-rsvp.php:137
 msgid "Cancel my RSVP"
 msgstr ""
 
