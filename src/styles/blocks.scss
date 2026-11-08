@@ -746,6 +746,12 @@ a.event-hub-rsvp__register {
  * column — status notice, booking details, name form, cancel zone.
  * ----------------------------------------------------------------------- */
 
+/* Vertical breathing room around the card on any theme (the card itself
+ * is capped at 40rem; the band lives on the page root). */
+.eh-manage {
+	padding-block: 2.5rem 3rem;
+}
+
 .eh-manage__card {
 	max-width: 40rem;
 	margin-inline: auto;
@@ -1115,6 +1121,9 @@ a.event-hub-rsvp__register {
 .event-hub-single {
 	max-width: 52rem;
 	margin-inline: auto;
+	/* Clear themes whose header overlaps site-main (negative-margin heroes):
+	 * the article must never paint under the nav. */
+	padding-block-start: 2.5rem;
 }
 
 /* Hero: oversized date block, pill, H1 title, time range, venue. The date
