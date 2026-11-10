@@ -574,8 +574,8 @@
 	 * the archive cards). */
 	box-sizing: border-box;
 	width: 100%;
-	max-width: 26rem;
-	padding: 0.45rem 0.65rem;
+	max-width: 100%;
+	padding: .85rem .95rem;
 	border: 1px solid var( --eh-line );
 	border-radius: var( --eh-radius-s );
 	background: var( --eh-surface );
