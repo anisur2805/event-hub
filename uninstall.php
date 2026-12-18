@@ -46,6 +46,8 @@ require_once __DIR__ . '/includes/Migrations.php';
 delete_option( 'event_hub_confirmations' );
 delete_option( 'event_hub_notifications' );
 delete_option( 'event_hub_email_copy' );
+delete_option( 'event_hub_webhook_url' );
+delete_option( 'event_hub_webhook_secret' );
 
 // Delete all eh_event posts (forcing deletion skips the trash). Children
 // (series occurrences) are eh_event posts too — deleted by the same sweep.

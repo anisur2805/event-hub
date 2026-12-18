@@ -45,6 +45,7 @@ auto-promotion, and zero-JQuery Interactivity API blocks.
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Feature backlog; phase tracker + suggested order |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design, data flow, module map |
 | [docs/API.md](docs/API.md) | REST routes, guard rails, form-guard notes |
+| [docs/WEBHOOKS.md](docs/WEBHOOKS.md) | Outbound RSVP webhooks (n8n workflow + signature check) |
 | [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) | Threats considered + mitigations (T1–T15) |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Numbered engineering decisions log |
 

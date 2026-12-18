@@ -95,9 +95,21 @@ final class Admin_Page {
 
 		Email_Settings::save( $raw_copy );
 
+		// Outbound webhook settings: an empty URL disables delivery; a
+		// non-empty URL that fails http(s) validation leaves the stored pair
+		// untouched and redirects with an error flag instead of a dead endpoint.
+		$raw_webhook    = isset( $_POST['eh_webhook_url'] )
+			? trim( (string) wp_unslash( $_POST['eh_webhook_url'] ) ) // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Webhooks::save() validates and sanitizes the URL; raw input is needed to distinguish empty from invalid.
+			: '';
+		$webhook_secret = isset( $_POST['eh_webhook_secret'] )
+			? sanitize_text_field( wp_unslash( (string) $_POST['eh_webhook_secret'] ) )
+			: '';
+
+		$webhook_saved = Webhooks::save( $raw_webhook, $webhook_secret );
+
 		wp_safe_redirect(
 			add_query_arg(
-				array( 'eh_settings' => 'saved' ),
+				array( 'eh_settings' => $webhook_saved ? 'saved' : 'invalid_webhook' ),
 				admin_url( 'admin.php?page=' . self::SLUG )
 			)
 		);
@@ -353,9 +365,11 @@ final class Admin_Page {
 	 * @return void
 	 */
 	private function render_settings_tab(): void {
-		$confirmations = Notifier::enabled();
-		$notifications = Reminders::enabled();
-		$fields        = $this->email_fields();
+		$confirmations  = Notifier::enabled();
+		$notifications  = Reminders::enabled();
+		$fields         = $this->email_fields();
+		$webhook_url    = Webhooks::url();
+		$webhook_secret = Webhooks::secret();
 		?>
 		<div class="wrap event-hub-admin-page">
 			<h1><?php echo esc_html( get_admin_page_title() ); ?></h1>
@@ -377,6 +391,9 @@ final class Admin_Page {
 
 			<?php if ( isset( $_GET['eh_settings'] ) && 'saved' === sanitize_key( wp_unslash( (string) $_GET['eh_settings'] ) ) ) : // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display flag, no state change. ?>
 				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Settings saved.', 'event-hub' ); ?></p></div>
+			<?php endif; ?>
+			<?php if ( isset( $_GET['eh_settings'] ) && 'invalid_webhook' === sanitize_key( wp_unslash( (string) $_GET['eh_settings'] ) ) ) : // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display flag, no state change. ?>
+				<div class="notice notice-error is-dismissible"><p><?php esc_html_e( 'The webhook URL was not saved: use a full http:// or https:// address.', 'event-hub' ); ?></p></div>
 			<?php endif; ?>
 
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
@@ -454,6 +471,46 @@ final class Admin_Page {
 							</td>
 						</tr>
 					<?php endforeach; ?>
+				</table>
+
+				<h2 class="title"><?php esc_html_e( 'Webhooks', 'event-hub' ); ?></h2>
+				<p class="description">
+					<?php esc_html_e( 'POST each new RSVP to this URL as JSON (for example an n8n Webhook node). Delivery runs asynchronously through WP-Cron and retries failed attempts. Leave empty to disable.', 'event-hub' ); ?>
+				</p>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row">
+							<label for="eh-webhook-url"><?php esc_html_e( 'Webhook URL', 'event-hub' ); ?></label>
+						</th>
+						<td>
+							<input
+								type="url"
+								class="large-text code"
+								id="eh-webhook-url"
+								name="eh_webhook_url"
+								value="<?php echo esc_attr( $webhook_url ); ?>"
+								placeholder="https://n8n.example.com/webhook/event-hub-rsvp"
+							/>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row">
+							<label for="eh-webhook-secret"><?php esc_html_e( 'Signing secret', 'event-hub' ); ?></label>
+						</th>
+						<td>
+							<input
+								type="password"
+								class="large-text code"
+								id="eh-webhook-secret"
+								name="eh_webhook_secret"
+								value="<?php echo esc_attr( $webhook_secret ); ?>"
+								autocomplete="new-password"
+							/>
+							<p class="description">
+								<?php esc_html_e( 'Optional. When set, each request carries an X-Event-Hub-Signature header (sha256=HMAC of the raw body) so the receiver can verify it came from this site.', 'event-hub' ); ?>
+							</p>
+						</td>
+					</tr>
 				</table>
 				<?php submit_button(); ?>
 			</form>

@@ -196,6 +196,10 @@ final class Plugin {
 		$this->series_engine->boot();
 		$this->reminders->boot();
 
+		// Outbound RSVP webhooks: queued through WP-Cron so an unresponsive
+		// automation endpoint never touches the RSVP response path.
+		Webhooks::boot();
+
 		/*
 		 * Notifications (ROADMAP 5.2). The organizer notice rides a dedicated
 		 * action fired in Rest_Controller's 201 path (after the RSVP write

@@ -1,0 +1,181 @@
+{
+  "name": "Event Hub RSVP → Google Sheets + Gmail",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "event-hub-rsvp",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "e1c7b3a2-1a11-4a01-9c01-000000000001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300],
+      "webhookId": "event-hub-rsvp"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "event",
+              "value": "={{ $json.body.event }}",
+              "type": "string"
+            },
+            {
+              "id": "f2",
+              "name": "event_id",
+              "value": "={{ $json.body.event_id }}",
+              "type": "number"
+            },
+            {
+              "id": "f3",
+              "name": "event_name",
+              "value": "={{ $json.body.event_name }}",
+              "type": "string"
+            },
+            {
+              "id": "f4",
+              "name": "rsvp_id",
+              "value": "={{ $json.body.rsvp_id }}",
+              "type": "number"
+            },
+            {
+              "id": "f5",
+              "name": "name",
+              "value": "={{ $json.body.name }}",
+              "type": "string"
+            },
+            {
+              "id": "f6",
+              "name": "email",
+              "value": "={{ $json.body.email }}",
+              "type": "string"
+            },
+            {
+              "id": "f7",
+              "name": "rsvp_status",
+              "value": "={{ $json.body.rsvp_status }}",
+              "type": "string"
+            },
+            {
+              "id": "f8",
+              "name": "guests",
+              "value": "={{ $json.body.guests }}",
+              "type": "number"
+            },
+            {
+              "id": "f9",
+              "name": "created_at",
+              "value": "={{ $json.body.created_at }}",
+              "type": "string"
+            },
+            {
+              "id": "f10",
+              "name": "site_url",
+              "value": "={{ $json.body.site_url }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e1c7b3a2-1a11-4a01-9c01-000000000002",
+      "name": "Normalize Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "RSVPs",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "event": "={{ $json.event }}",
+            "event_id": "={{ $json.event_id }}",
+            "rsvp_id": "={{ $json.rsvp_id }}",
+            "event_name": "={{ $json.event_name }}",
+            "name": "={{ $json.name }}",
+            "email": "={{ $json.email }}",
+            "rsvp_status": "={{ $json.rsvp_status }}",
+            "guests": "={{ $json.guests }}",
+            "created_at": "={{ $json.created_at }}",
+            "site_url": "={{ $json.site_url }}"
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "e1c7b3a2-1a11-4a01-9c01-000000000003",
+      "name": "Append RSVP to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [760, 180]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "=Your RSVP is confirmed: {{ $json.event_name }}",
+        "emailType": "text",
+        "message": "=Hi {{ $json.name }},\n\nThanks for registering for {{ $json.event_name }}.\n\nYour RSVP status: {{ $json.rsvp_status }}\nSeats booked: {{ $json.guests }}\n\nSee you there!\n{{ $json.site_url }}",
+        "options": {}
+      },
+      "id": "e1c7b3a2-1a11-4a01-9c01-000000000004",
+      "name": "Send Confirmation Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [760, 440]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Fields": {
+      "main": [
+        [
+          {
+            "node": "Append RSVP to Google Sheets",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send Confirmation Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

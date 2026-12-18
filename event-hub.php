@@ -66,7 +66,8 @@ function event_hub_bootstrap(): void {
 add_action( 'plugins_loaded', 'event_hub_bootstrap' );
 
 /**
- * Deactivation: un-schedule the series horizon cron and the reminders tick.
+ * Deactivation: un-schedule the series horizon cron, the reminders tick, and
+ * pending webhook deliveries.
  * Registered top-level per the lifecycle guardrails (activation/deactivation
  * hooks are fragile inside other hooks).
  *
@@ -75,5 +76,6 @@ add_action( 'plugins_loaded', 'event_hub_bootstrap' );
 function event_hub_deactivate(): void {
 	EventHub\Plugin::instance()->series_engine()->deactivate();
 	EventHub\Plugin::instance()->reminders()->deactivate();
+	EventHub\Webhooks::deactivate();
 }
 register_deactivation_hook( __FILE__, 'event_hub_deactivate' );
