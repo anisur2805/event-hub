@@ -164,7 +164,8 @@ const { state } = store< EventHubStore >( 'event-hub', {
 				if ( link ) {
 					const range = document.createRange();
 					range.selectNodeContents( link );
-					const sel = window.getSelection();
+					const sel =
+						link.ownerDocument.defaultView?.getSelection() ?? null;
 					sel?.removeAllRanges();
 					sel?.addRange( range );
 				}

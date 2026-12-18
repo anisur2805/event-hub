@@ -81,7 +81,7 @@ class Phone_Checkin_Test extends WP_UnitTestCase {
 	 * @return void
 	 */
 	public function test_digit_normalization_matches_formatted_input(): void {
-		new Rsvp_Repository()->create( 'Ada', 'ada@example.com', 'going', $this->event_id, 1, '5550101234' );
+		( new Rsvp_Repository() )->create( 'Ada', 'ada@example.com', 'going', $this->event_id, 1, '5550101234' );
 
 		$response = $this->post( '+1 (555) 010-1234' );
 
@@ -100,7 +100,7 @@ class Phone_Checkin_Test extends WP_UnitTestCase {
 	 * @return void
 	 */
 	public function test_digit_normalization_matches_formatted_stored_value(): void {
-		new Rsvp_Repository()->create( 'Grace', 'grace@example.com', 'going', $this->event_id, 1, '+1 (555) 010-1234' );
+		( new Rsvp_Repository() )->create( 'Grace', 'grace@example.com', 'going', $this->event_id, 1, '+1 (555) 010-1234' );
 
 		$response = $this->post( '5550101234' );
 
@@ -116,7 +116,7 @@ class Phone_Checkin_Test extends WP_UnitTestCase {
 	 * @return void
 	 */
 	public function test_short_input_404s_without_searching(): void {
-		$created = new Rsvp_Repository()->create( 'Ada', 'ada@example.com', 'going', $this->event_id, 1, '5550101234' );
+		$created = ( new Rsvp_Repository() )->create( 'Ada', 'ada@example.com', 'going', $this->event_id, 1, '5550101234' );
 		$ada_id  = is_array( $created ) ? (int) $created['rsvp']['id'] : 0;
 
 		$response = $this->post( '555' );
@@ -125,7 +125,7 @@ class Phone_Checkin_Test extends WP_UnitTestCase {
 		$this->assertSame( 'eh_phone_not_found', $response->get_data()['code'] );
 
 		// The row must be untouched — no silent stamping off a fragment.
-		$row = new Rsvp_Repository()->get( $ada_id );
+		$row = ( new Rsvp_Repository() )->get( $ada_id );
 		$this->assertNotNull( $row );
 		$this->assertNull( $row['checked_in_at'] ?? null );
 	}
@@ -138,7 +138,7 @@ class Phone_Checkin_Test extends WP_UnitTestCase {
 	 * @return void
 	 */
 	public function test_stored_short_fragment_never_rides_needle_tail(): void {
-		new Rsvp_Repository()->create( 'Ada', 'ada@example.com', 'going', $this->event_id, 1, '4' );
+		( new Rsvp_Repository() )->create( 'Ada', 'ada@example.com', 'going', $this->event_id, 1, '4' );
 
 		$response = $this->post( '5559991234' );
 
@@ -153,7 +153,7 @@ class Phone_Checkin_Test extends WP_UnitTestCase {
 	 * @return void
 	 */
 	public function test_country_code_prefix_on_input_matches(): void {
-		new Rsvp_Repository()->create( 'Ada', 'ada@example.com', 'going', $this->event_id, 1, '555 010 1234' );
+		( new Rsvp_Repository() )->create( 'Ada', 'ada@example.com', 'going', $this->event_id, 1, '555 010 1234' );
 
 		$response = $this->post( '+1 555 010 1234' );
 
@@ -166,7 +166,7 @@ class Phone_Checkin_Test extends WP_UnitTestCase {
 	 * @return void
 	 */
 	public function test_unknown_phone_404s(): void {
-		new Rsvp_Repository()->create( 'Ada', 'ada@example.com', 'going', $this->event_id, 1, '5550101234' );
+		( new Rsvp_Repository() )->create( 'Ada', 'ada@example.com', 'going', $this->event_id, 1, '5550101234' );
 
 		$response = $this->post( '5559991234' );
 
@@ -181,7 +181,7 @@ class Phone_Checkin_Test extends WP_UnitTestCase {
 	 * @return void
 	 */
 	public function test_waitlist_rows_never_match(): void {
-		$created = new Rsvp_Repository()->create( 'Waiter', 'waiter@example.com', 'waitlist', $this->event_id, 1, '5550101234' );
+		$created = ( new Rsvp_Repository() )->create( 'Waiter', 'waiter@example.com', 'waitlist', $this->event_id, 1, '5550101234' );
 		$wait_id = is_array( $created ) ? (int) $created['rsvp']['id'] : 0;
 
 		$response = $this->post( '5550101234' );
@@ -189,7 +189,7 @@ class Phone_Checkin_Test extends WP_UnitTestCase {
 		$this->assertSame( 404, $response->get_status() );
 		$this->assertSame( 'eh_phone_not_found', $response->get_data()['code'] );
 
-		$row = new Rsvp_Repository()->get( $wait_id );
+		$row = ( new Rsvp_Repository() )->get( $wait_id );
 		$this->assertNotNull( $row );
 		$this->assertNull( $row['checked_in_at'] ?? null );
 	}
@@ -257,7 +257,7 @@ class Phone_Checkin_Test extends WP_UnitTestCase {
 				'post_title'  => 'Other Event',
 			)
 		);
-		new Rsvp_Repository()->create( 'Ada', 'ada@example.com', 'going', $other_event, 1, '5550101234' );
+		( new Rsvp_Repository() )->create( 'Ada', 'ada@example.com', 'going', $other_event, 1, '5550101234' );
 
 		$response = $this->post( '5550101234' );
 
