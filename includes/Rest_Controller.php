@@ -870,7 +870,14 @@ final class Rest_Controller {
 			$events[] = $this->serialize_public( $summary );
 		}
 
-		return new WP_REST_Response( $events, 200 );
+		$total = Render_Blocks::upcoming_count( $categories, $filters );
+
+		$response = new WP_REST_Response( $events, 200 );
+		// Same total the server-rendered "Showing X of Y" line uses, so the
+		// client filter explains the per-page cap instead of misreporting it.
+		$response->header( 'X-WP-Total', (string) $total );
+
+		return $response;
 	}
 
 	/**

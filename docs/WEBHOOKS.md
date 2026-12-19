@@ -106,6 +106,13 @@ compare with `crypto.timingSafeEqual`), then throw on mismatch.
      header row matching the mapped column names.
    - **Send Confirmation Email** — connect a Gmail credential.
 
+   > **Check the Webhook node's `Path`.** It must read `event-hub-rsvp`. Some
+   > n8n versions regenerate the path (to a UUID) when a workflow is imported;
+   > if the node shows a UUID instead, replace it with `event-hub-rsvp` and
+   > save. The URL WordPress must call is exactly the **Test URL** /
+   > **Production URL** shown inside this node — a mismatched path returns
+   > `404 webhook not registered` and no execution is created.
+
 4. Open the **Webhook** node:
    - Test URL while building (click **Listen for test event**):
      `http://localhost:5678/webhook-test/event-hub-rsvp`
@@ -118,6 +125,34 @@ compare with `crypto.timingSafeEqual`), then throw on mismatch.
    appended and the email is sent. Also confirm the delivery in
    **WP Admin → Tools → Site Health → Info → Cron** or by watching the n8n
    execution list.
+
+### Testing without Google credentials
+
+`Node does not have any credentials set` from the Google Sheets / Gmail nodes
+is expected on a fresh n8n install and does not mean the webhook failed — the
+**Webhook** and **Normalize Fields** nodes already have the payload. To verify
+the pipeline before setting up OAuth, deactivate (or delete) the two Google
+nodes: right-click each node → **Deactivate**, then run the test again. The
+execution should finish green with the normalized fields as output.
+
+### Google credentials on self-hosted n8n
+
+n8n Cloud ships a Google OAuth app; a locally self-hosted n8n does not. You
+need your own OAuth client:
+
+1. <https://console.cloud.google.com> → create/select a project.
+2. **APIs & Services → Library**: enable **Google Sheets API** and **Gmail API**.
+3. **OAuth consent screen**: External, add your Google account as a test user.
+4. **Credentials → Create credentials → OAuth client ID → Web application**.
+   Add the redirect URI n8n shows in the credential dialog, normally
+   `http://localhost:5678/rest/oauth2-credential/callback`.
+5. In n8n, create a **Google Sheets OAuth2 API** credential (and a **Gmail
+   OAuth2 API** credential) with that Client ID/Secret, then **Sign in with
+   Google**.
+
+For the Sheets node, create a spreadsheet with a `RSVPs` tab and a header row:
+`event`, `event_id`, `rsvp_id`, `event_name`, `name`, `email`, `rsvp_status`,
+`guests`, `created_at`, `site_url`.
 
 ### Reaching local n8n from WordPress
 

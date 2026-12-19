@@ -362,11 +362,17 @@ final class Render_Blocks {
 						// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- capacity_bar() escapes internally.
 						echo $bar;
 					}
-					// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- render_rsvp_button() escapes internally.
-					echo self::render_rsvp_button( (int) $s['id'] );
 					?>
 				</div>
 			</div>
+			<?php
+			// The RSVP region sits outside the date/body layout so it spans the
+			// full card width instead of the narrow text column (the tall stacked
+			// form was squeezing the card and leaving a dead column under the
+			// date tile).
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- render_rsvp_button() escapes internally.
+			echo self::render_rsvp_button( (int) $s['id'] );
+			?>
 		</article>
 		<?php
 		return (string) ob_get_clean();
@@ -571,10 +577,24 @@ final class Render_Blocks {
 	 * rsvpWaitlist; exactly one is rendered per state so the frontend store
 	 * has a single handler per variant (no data-attribute prop plumbing).
 	 *
-	 * @param int $event_id Event post ID.
+	 * @param int $event_id Event post ID. 0 resolves to the current/queried
+	 *                      post: the CPT template seeds the block with 0 so a
+	 *                      newly created event needs no author action.
 	 * @return string
 	 */
 	public static function render_rsvp_button( int $event_id ): string {
+		/*
+		 * Resolve the template sentinel BEFORE get_post(): get_post( 0 )
+		 * silently falls back to the global post, which rendered a correct-
+		 * looking form whose context still carried eventId 0 — every submit
+		 * then 400'd ("A valid eventId is required"). Use the loop post
+		 * (single template / query) and fall back to the queried object.
+		 */
+		if ( $event_id < 1 ) {
+			$current  = get_the_ID();
+			$event_id = $current > 0 ? (int) $current : (int) get_queried_object_id();
+		}
+
 		$event = get_post( $event_id );
 
 		if ( ! $event instanceof WP_Post || 'eh_event' !== $event->post_type || 'publish' !== $event->post_status ) {
@@ -715,6 +735,10 @@ final class Render_Blocks {
 			return (string) ob_get_clean();
 		}
 
+		$toggle_label = $full
+			? __( 'Join waitlist', 'event-hub' )
+			: __( 'RSVP', 'event-hub' );
+
 		ob_start();
 		?>
 		<div
@@ -727,12 +751,26 @@ final class Render_Blocks {
 					<span data-wp-text="context.countText"><?php echo esc_html( $going_text ); ?></span>
 				</p>
 			<?php endif; ?>
-			<?php if ( $summary['rsvpOpen'] || $full ) : ?>
-				<div
-					class="event-hub-rsvp__form"
-					data-wp-bind--hidden="context.manageUrl"
-				>
-					<label class="event-hub-rsvp__label" for="event-hub-name-<?php echo esc_attr( (string) $event_id ); ?>"><?php esc_html_e( 'Name', 'event-hub' ); ?></label>
+			<?php
+			/*
+			 * Progressive disclosure: the card shows one CTA; the five-field
+			 * form expands on demand. A permanently expanded form made every
+			 * card ~800px tall and pushed the next row off-screen.
+			 */
+			?>
+			<details class="event-hub-rsvp__disclosure">
+				<summary class="event-hub-rsvp__button event-hub-rsvp__button--toggle">
+					<span class="event-hub-rsvp__toggle-closed"><?php echo esc_html( $toggle_label ); ?></span>
+					<span class="event-hub-rsvp__toggle-open"><?php esc_html_e( 'Hide form', 'event-hub' ); ?></span>
+				</summary>
+				<div class="event-hub-rsvp__panel">
+					<?php if ( $summary['rsvpOpen'] || $full ) : ?>
+						<div
+							class="event-hub-rsvp__form"
+							data-wp-bind--hidden="context.manageUrl"
+						>
+					<div class="event-hub-rsvp__field">
+						<label class="event-hub-rsvp__label" for="event-hub-name-<?php echo esc_attr( (string) $event_id ); ?>"><?php esc_html_e( 'Name', 'event-hub' ); ?></label>
 						<input
 							id="event-hub-name-<?php echo esc_attr( (string) $event_id ); ?>"
 							class="event-hub-rsvp__input"
@@ -742,6 +780,8 @@ final class Render_Blocks {
 							data-wp-bind--value="context.name"
 							data-wp-on--input="actions.setName"
 						/>
+					</div>
+					<div class="event-hub-rsvp__field">
 						<label class="event-hub-rsvp__label" for="event-hub-email-<?php echo esc_attr( (string) $event_id ); ?>"><?php esc_html_e( 'Email', 'event-hub' ); ?></label>
 						<input
 							id="event-hub-email-<?php echo esc_attr( (string) $event_id ); ?>"
@@ -752,11 +792,13 @@ final class Render_Blocks {
 							data-wp-bind--value="context.email"
 							data-wp-on--input="actions.setEmail"
 						/>
+					</div>
 						<?php
 						// Seats per RSVP (2.3): 1..MAX_GUESTS. Plain <select>
 						// wired to context via two directives; PHP renders every
 						// option so the no-JS markup stays complete.
 						?>
+					<div class="event-hub-rsvp__field">
 						<label class="event-hub-rsvp__label" for="event-hub-guests-<?php echo esc_attr( (string) $event_id ); ?>"><?php esc_html_e( 'Seats', 'event-hub' ); ?></label>
 						<select
 							id="event-hub-guests-<?php echo esc_attr( (string) $event_id ); ?>"
@@ -768,11 +810,13 @@ final class Render_Blocks {
 								<option value="<?php echo esc_attr( (string) $seat ); ?>"><?php echo esc_html( (string) number_format_i18n( $seat ) ); ?></option>
 							<?php endfor; ?>
 						</select>
+					</div>
 						<?php
 						// DB 1.7.0 optional attendee fields: both bind the same
 						// way as name/email; empty submits as '' (repository
 						// stores NULL). No required-ness, no pattern gate.
 						?>
+					<div class="event-hub-rsvp__field">
 						<label class="event-hub-rsvp__label" for="event-hub-phone-<?php echo esc_attr( (string) $event_id ); ?>"><?php esc_html_e( 'Phone (optional)', 'event-hub' ); ?></label>
 						<input
 							id="event-hub-phone-<?php echo esc_attr( (string) $event_id ); ?>"
@@ -784,16 +828,19 @@ final class Render_Blocks {
 							data-wp-bind--value="context.phone"
 							data-wp-on--input="actions.setPhone"
 						/>
+					</div>
+					<div class="event-hub-rsvp__field event-hub-rsvp__field--full">
 						<label class="event-hub-rsvp__label" for="event-hub-note-<?php echo esc_attr( (string) $event_id ); ?>"><?php esc_html_e( 'Note for the organizer (optional)', 'event-hub' ); ?></label>
 						<textarea
 							id="event-hub-note-<?php echo esc_attr( (string) $event_id ); ?>"
 							class="event-hub-rsvp__input"
 							name="event_hub_note"
 							maxlength="500"
-							rows="3"
+							rows="2"
 							data-wp-bind--value="context.note"
 							data-wp-on--input="actions.setNote"
 						></textarea>
+					</div>
 						<?php
 						// Honeypot + time-trap token (T15, Form_Guard). The trap
 						// field is visually hidden (CSS clip); the token is opaque.
@@ -813,22 +860,24 @@ final class Render_Blocks {
 							value="<?php echo esc_attr( Form_Guard::issue_token( $event_id ) ); ?>"
 						/>
 					</div>
-				<?php endif; ?>
-				<?php if ( $full ) : ?>
-					<button
-						type="button"
-						class="event-hub-rsvp__button event-hub-rsvp__button--waitlist"
-						data-wp-bind--disabled="context.busy"
-						data-wp-on--click="actions.rsvpWaitlist"
-					><?php esc_html_e( 'Join waitlist', 'event-hub' ); ?></button>
-				<?php else : ?>
-					<button
-						type="button"
-						class="event-hub-rsvp__button event-hub-rsvp__button--going"
-						data-wp-bind--disabled="context.busy"
-						data-wp-on--click="actions.rsvpGoing"
-					><?php esc_html_e( 'RSVP', 'event-hub' ); ?></button>
-				<?php endif; ?>
+					<?php endif; ?>
+					<?php if ( $full ) : ?>
+						<button
+							type="button"
+							class="event-hub-rsvp__button event-hub-rsvp__button--waitlist"
+							data-wp-bind--disabled="context.busy"
+							data-wp-on--click="actions.rsvpWaitlist"
+						><?php esc_html_e( 'Join waitlist', 'event-hub' ); ?></button>
+					<?php else : ?>
+						<button
+							type="button"
+							class="event-hub-rsvp__button event-hub-rsvp__button--going"
+							data-wp-bind--disabled="context.busy"
+							data-wp-on--click="actions.rsvpGoing"
+						><?php esc_html_e( 'RSVP', 'event-hub' ); ?></button>
+					<?php endif; ?>
+				</div>
+			</details>
 			<p class="event-hub-rsvp__feedback" data-wp-text="context.feedback"></p>
 			<?php
 			/*
@@ -960,11 +1009,25 @@ final class Render_Blocks {
 		}
 
 		$event_count = count( $events );
-		$found_text  = (string) sprintf(
-			/* translators: %s: number of events found. */
-			_n( '%s event found', '%s events found', $event_count, 'event-hub' ),
-			(string) number_format_i18n( $event_count )
-		);
+		$total_count = self::upcoming_count( '' !== $category_slug ? array( $category_slug ) : array(), $filters );
+
+		if ( $total_count > $event_count ) {
+			// The block renders at most `postsPerPage`; say so instead of
+			// reporting the page size as the match count (and disagreeing
+			// with the category pills).
+			$found_text = (string) sprintf(
+				/* translators: 1: events shown, 2: total matching events. */
+				__( 'Showing %1$s of %2$s events', 'event-hub' ),
+				(string) number_format_i18n( $event_count ),
+				(string) number_format_i18n( $total_count )
+			);
+		} else {
+			$found_text = (string) sprintf(
+				/* translators: %s: number of events found. */
+				_n( '%s event found', '%s events found', $total_count, 'event-hub' ),
+				(string) number_format_i18n( $total_count )
+			);
+		}
 
 		$context = array(
 			'categories'   => array_map(
@@ -1704,17 +1767,28 @@ final class Render_Blocks {
 				esc_html__( 'No categories yet.', 'event-hub' ) . '</p></div>';
 		}
 
+		// The pill count must match what the list will actually show: the raw
+		// term count includes past events (user-reported "New (4)" but zero
+		// results). Count only upcoming events, the list's own definition.
+		$upcoming_counts = self::upcoming_category_counts();
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only GET filter, no state change.
+		$active_slug = isset( $_GET['eh_category'] ) ? sanitize_title( wp_unslash( (string) $_GET['eh_category'] ) ) : '';
+
 		$out = '<div ' . $wrapper . '><ul class="event-hub-event-categories__list">';
 
 		foreach ( $terms as $term ) {
-			$url = add_query_arg( 'eh_category', rawurlencode( $term->slug ), home_url( '/' ) );
+			$url       = add_query_arg( 'eh_category', rawurlencode( $term->slug ), home_url( '/' ) );
+			$is_active = '' !== $active_slug && $active_slug === $term->slug;
 
 			$out .= '<li class="event-hub-event-categories__item">';
-			$out .= '<a class="event-hub-event-categories__link" href="' . esc_url( $url ) . '">' . esc_html( $term->name );
+			$out .= '<a class="event-hub-event-categories__link' . ( $is_active ? ' is-active' : '' ) . '" href="' . esc_url( $url ) . '"' .
+				( $is_active ? ' aria-current="true"' : '' ) . '>' . esc_html( $term->name );
 
 			if ( $show_counts ) {
-				/* translators: %s: number of events in the category. */
-				$out .= ' <span class="event-hub-event-categories__count">' . esc_html( sprintf( _x( '(%s)', 'category count wrapper', 'event-hub' ), (string) number_format_i18n( (int) $term->count ) ) ) . '</span>';
+				$count = (int) ( $upcoming_counts[ $term->slug ] ?? 0 );
+				/* translators: %s: number of upcoming events in the category. */
+				$out .= ' <span class="event-hub-event-categories__count">' . esc_html( sprintf( _x( '(%s)', 'category count wrapper', 'event-hub' ), (string) number_format_i18n( $count ) ) ) . '</span>';
 			}
 
 			$out .= '</a></li>';
@@ -1723,6 +1797,58 @@ final class Render_Blocks {
 		$out .= '</ul></div>';
 
 		return $out;
+	}
+
+	/**
+	 * Counts upcoming events per event-category slug, using the exact same
+	 * "upcoming" verdict as the list (SQL superset + per-event end check) so
+	 * the category pills can never advertise a number the list contradicts.
+	 *
+	 * @return array<string,int> Slug => upcoming event count.
+	 */
+	private static function upcoming_category_counts(): array {
+		$args = self::upcoming_query_args( 1, array(), array() );
+
+		// Bypass the builder's per-page clamp: counting needs every match.
+		$args['posts_per_page']         = -1;
+		$args['fields']                 = 'ids';
+		$args['update_post_term_cache'] = false;
+
+		$query = new \WP_Query( $args );
+		$now   = time();
+		$ids   = array();
+
+		foreach ( $query->posts as $post_id ) {
+			$end_ts = self::iso_to_timestamp( (string) get_post_meta( (int) $post_id, 'eh_end', true ) );
+
+			// Same rule as upcoming_events(): only an explicit past end drops
+			// the event; no end means it stays upcoming.
+			if ( null !== $end_ts && $end_ts < $now ) {
+				continue;
+			}
+
+			$ids[] = (int) $post_id;
+		}
+
+		$counts = array();
+
+		if ( array() === $ids ) {
+			return $counts;
+		}
+
+		$relations = wp_get_object_terms( $ids, 'eh_event_category', array( 'fields' => 'all_with_object_id' ) );
+
+		if ( is_array( $relations ) ) {
+			foreach ( $relations as $relation ) {
+				$slug = $relation instanceof \WP_Term ? (string) $relation->slug : '';
+
+				if ( '' !== $slug ) {
+					$counts[ $slug ] = ( $counts[ $slug ] ?? 0 ) + 1;
+				}
+			}
+		}
+
+		return $counts;
 	}
 
 	/**
@@ -1878,6 +2004,50 @@ final class Render_Blocks {
 		}
 
 		return $upcoming;
+	}
+
+	/**
+	 * Total upcoming events matching the given filters, ignoring any display
+	 * limit. Mirrors upcoming_events()' exact verdict (SQL superset plus the
+	 * per-event end check) so "Showing X of Y" and the category pills agree
+	 * with the list.
+	 *
+	 * @param array<int,string>   $categories Optional category slugs.
+	 * @param array<string,mixed> $filters    Optional search/month/venue filters.
+	 * @return int
+	 */
+	public static function upcoming_count( array $categories = array(), array $filters = array() ): int {
+		$args = self::upcoming_query_args( 1, $categories, $filters );
+
+		// Bypass the builder's per-page clamp: the total needs every match.
+		$args['posts_per_page']         = -1;
+		$args['fields']                 = 'ids';
+		$args['update_post_term_cache'] = false;
+
+		$query = new \WP_Query( $args );
+		$now   = time();
+		$month = isset( $filters['month'] ) ? (string) $filters['month'] : '';
+		$count = 0;
+
+		foreach ( $query->posts as $post_id ) {
+			$end_ts = self::iso_to_timestamp( (string) get_post_meta( (int) $post_id, 'eh_end', true ) );
+
+			// Same rule as upcoming_events(): only an explicit past end drops
+			// the event; no end means it stays upcoming.
+			if ( null !== $end_ts && $end_ts < $now ) {
+				continue;
+			}
+
+			// The SQL month window is a widened superset; re-check exactly in
+			// the event's own timezone (only when a month filter is active).
+			if ( '' !== $month && ! self::summary_in_month( self::summary( (int) $post_id ), $month ) ) {
+				continue;
+			}
+
+			++$count;
+		}
+
+		return $count;
 	}
 
 	/**
@@ -2191,6 +2361,8 @@ final class Render_Blocks {
 			'%s event found'                            => __( '%s event found', 'event-hub' ),
 			/* translators: %s: number of events. */
 			'%s events found'                           => __( '%s events found', 'event-hub' ),
+			/* translators: 1: events shown, 2: total matching events. */
+			'Showing %1$s of %2$s events'               => __( 'Showing %1$s of %2$s events', 'event-hub' ),
 			'Open'                                      => __( 'Open', 'event-hub' ),
 			'Closed'                                    => __( 'Closed', 'event-hub' ),
 			'Cancelled'                                 => __( 'Cancelled', 'event-hub' ),

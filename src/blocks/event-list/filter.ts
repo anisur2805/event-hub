@@ -191,14 +191,45 @@ function* applyFilters(
 		}
 		const events = ( yield response.json() ) as EventSummary[];
 
-		grid.replaceChildren(
-			...events.map( ( item ) => renderCard( item, tpl.content ) )
-		);
-		ctx.foundText = sprintf(
-			/* translators: %s: number of events found. */
-			_n( '%s event found', '%s events found', events.length ),
-			String( events.length )
-		);
+		if ( events.length === 0 ) {
+			// Mirror the server-rendered empty state; an empty grid would
+			// otherwise show nothing under the "0 events found" line.
+			const empty = document.createElement( 'p' );
+			empty.className = 'event-hub-event-list__empty';
+			empty.textContent = __( 'No upcoming events.' );
+			grid.replaceChildren( empty );
+		} else {
+			grid.replaceChildren(
+				...events.map( ( item ) => renderCard( item, tpl.content ) )
+			);
+		}
+
+		const totalHeader = response.headers.get( 'X-WP-Total' );
+		const total = totalHeader
+			? Number.parseInt( totalHeader, 10 )
+			: events.length;
+		const totalSafe =
+			Number.isFinite( total ) && total >= events.length
+				? total
+				: events.length;
+
+		ctx.foundText =
+			totalSafe > events.length
+				? sprintf(
+						/* translators: 1: events shown, 2: total matching events. */
+						__( 'Showing %1$s of %2$s events' ),
+						String( events.length ),
+						String( totalSafe )
+					)
+				: sprintf(
+						/* translators: %s: number of events found. */
+						_n(
+							'%s event found',
+							'%s events found',
+							events.length
+						),
+						String( events.length )
+					);
 	} catch {
 		ctx.hasError = true;
 		ctx.foundText = __( 'Could not load events — please try again.' );
@@ -221,6 +252,80 @@ function readInput( form: HTMLFormElement, name: string ): string {
 		? input.value.trim()
 		: '';
 }
+
+/**
+ * Category pills are a separate block that links to ?eh_category=<slug>.
+ * When an Event List is on the page, intercept the plain link and run the
+ * same in-place filter as the select — no document reload. Everything else
+ * (no JS, modified click, no list) keeps the native link behavior.
+ */
+document.addEventListener( 'click', ( event: MouseEvent ) => {
+	if (
+		event.defaultPrevented ||
+		0 !== event.button ||
+		event.metaKey ||
+		event.ctrlKey ||
+		event.shiftKey ||
+		event.altKey
+	) {
+		return;
+	}
+
+	const target = event.target;
+	const link =
+		target instanceof Element
+			? target.closest< HTMLAnchorElement >(
+					'.event-hub-event-categories a'
+				)
+			: null;
+
+	if ( ! link ) {
+		return;
+	}
+
+	const list = document.querySelector( '.event-hub-event-list' );
+	const select = list?.querySelector< HTMLSelectElement >(
+		'select[name="eh_category"]'
+	);
+
+	if ( ! list || ! select ) {
+		return; // No interactive list on this page — let the link navigate.
+	}
+
+	const url = new URL( link.href, window.location.href );
+	if ( ! url.searchParams.has( 'eh_category' ) ) {
+		return;
+	}
+
+	event.preventDefault();
+
+	select.value = url.searchParams.get( 'eh_category' ) ?? '';
+
+	// Keep the address bar in sync so refresh/share replays this filter.
+	const next = new URL( window.location.href );
+	if ( select.value ) {
+		next.searchParams.set( 'eh_category', select.value );
+	} else {
+		next.searchParams.delete( 'eh_category' );
+	}
+	window.history.replaceState( {}, '', next.toString() );
+
+	// Move the active state to the clicked pill.
+	link.closest( 'ul' )
+		?.querySelectorAll( 'a' )
+		.forEach( ( anchor ) => {
+			const active = anchor === link;
+			anchor.classList.toggle( 'is-active', active );
+			if ( active ) {
+				anchor.setAttribute( 'aria-current', 'true' );
+			} else {
+				anchor.removeAttribute( 'aria-current' );
+			}
+		} );
+
+	// Drive the existing change action so there is one filter code path.
+	select.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+} );
 
 /**
  * Build one card DOM node from the template clone. Only slots receive

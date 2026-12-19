@@ -13,7 +13,7 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [220, 300],
-      "webhookId": "event-hub-rsvp"
+      "webhookId": "8f7e2b3c-6d1a-4c2b-9e5f-1a2b3c4d5e6f"
     },
     {
       "parameters": {

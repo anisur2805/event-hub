@@ -319,6 +319,27 @@ class Render_Blocks_Card_Test extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * The CPT template seeds the rsvp-button block with eventId 0; rendering
+	 * that sentinel must bind the context to the current event, not leave 0
+	 * (which made every submit 400 with "A valid eventId is required").
+	 *
+	 * @return void
+	 */
+	public function test_zero_event_id_resolves_to_current_event(): void {
+		$id   = $this->make_event( '2099-07-01 18:00:00', '2099-07-01 20:00:00' );
+		$post = get_post( $id );
+		$this->assertInstanceOf( \WP_Post::class, $post );
+
+		$GLOBALS['post'] = $post;
+		setup_postdata( $post );
+		$out = Render_Blocks::render_rsvp_button( 0 );
+		wp_reset_postdata();
+
+		$this->assertStringContainsString( '"eventId":' . $id, $out );
+		$this->assertStringNotContainsString( '"eventId":0', $out );
+	}
+
 	/* ---------------------------------------------------------------------
 	 * 5A.3: add-to-calendar links on the single-event view.
 	 * ------------------------------------------------------------------- */

@@ -54,6 +54,15 @@
  * 2. List + grid
  * ----------------------------------------------------------------------- */
 
+/* Side gutter: classic themes (and bare block templates) can hand the block
+ * a full-width, un-padded main, which leaves the filter row and card grid
+ * flush with the viewport edges. Supply the gutter the theme would normally
+ * add, fluid so narrow screens keep a little breathing room. */
+.event-hub-event-list {
+	padding-inline: clamp( 1rem, 4vw, 3rem );
+	box-sizing: border-box;
+}
+
 .event-hub-event-list__filterform {
 	display: flex;
 	flex-wrap: wrap;
@@ -127,6 +136,9 @@
 	display: grid;
 	gap: var( --eh-gap );
 	grid-template-columns: 1fr;
+	/* Let an expanded RSVP card grow on its own instead of stretching the
+	 * whole row into a wall of empty space. */
+	align-items: start;
 }
 
 @media ( min-width: 768px ) {
@@ -282,8 +294,7 @@
 .event-hub-card {
 	display: flex;
 	flex-direction: column;
-	height: 100%;
-	padding: var( --eh-gap );
+	padding: calc( var( --eh-gap ) + 0.25rem );
 	background: var( --eh-surface );
 	border: 1px solid var( --eh-line );
 	border-radius: var( --eh-radius );
@@ -308,13 +319,15 @@
 	translate: none;
 }
 
+/* Compact header: date chip, status pill and thumb share the first row; the
+ * title and the rest of the copy run full width below. The old side-by-side
+ * date column left a tall dead gutter under the tile next to the text. */
 .event-hub-card__layout {
 	display: flex;
-	gap: 1.25rem;
-	/* Top-align the columns: stretch made the date tile balloon into a
-	 * full-height stripe down the card (the tall accent column seen on the
-	 * archive). The tile hugs the day/month content instead. */
-	align-items: flex-start;
+	flex-wrap: wrap;
+	gap: 0.45rem 0.6rem;
+	align-items: center;
+	margin-block-end: 0.85rem;
 }
 
 /* Featured image: compact square column ahead of the date block; collapses
@@ -333,24 +346,23 @@
 	border-radius: var( --eh-radius );
 }
 
-/* Bold editorial date block: day 2.5rem, month small caps under it.
- * Accent-tinted tile (10% accent wash) — echoes the single-hero date block
- * without stealing its saturated fill. */
+/* Compact date chip: day + month on one line, accent tinted. It no longer
+ * runs as a full-height column next to the copy. */
 .event-hub-card__date {
 	flex: 0 0 auto;
 	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: flex-start;
-	min-width: 4.25rem;
-	padding: 0.75rem 0.75rem;
+	flex-direction: row;
+	align-items: baseline;
+	gap: 0.3rem;
+	min-width: 0;
+	padding: 0.35rem 0.65rem;
 	background: color-mix( in srgb, var( --eh-accent ) 10%, var( --eh-surface ) );
-	border-radius: var( --eh-radius-s );
+	border-radius: 999px;
 }
 
 .event-hub-card__day {
 	color: var( --eh-ink );
-	font-size: 2.5rem;
+	font-size: 1.35rem;
 	font-weight: 700;
 	line-height: 1;
 	letter-spacing: -0.02em;
@@ -358,20 +370,32 @@
 }
 
 .event-hub-card__month {
-	margin-block-start: 0.4rem;
+	margin-block-start: 0;
 	color: var( --eh-muted );
-	font-size: var( --eh-font-s );
-	font-weight: 600;
-	letter-spacing: 0.08em;
+	font-size: 0.7rem;
+	font-weight: 700;
+	letter-spacing: 0.06em;
 	text-transform: uppercase;
 }
 
+/* display:contents lets the pill join the date on the header row while the
+ * remaining copy items stretch across the card. */
 .event-hub-card__body {
-	display: flex;
-	flex: 1 1 auto;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: 0.4rem;
+	display: contents;
+}
+
+.event-hub-card__title,
+.event-hub-card__datetime,
+.event-hub-card__venue,
+.event-hub-card__online,
+.event-hub-card__excerpt,
+.event-hub-card__categories,
+.event-hub-card__progress,
+.event-hub-card__details,
+/* Filtered-card skeleton keeps its count line inside the layout. */
+.event-hub-card__layout .event-hub-rsvp__count {
+	flex: 0 0 100%;
+	width: 100%;
 	min-width: 0;
 }
 
@@ -426,9 +450,15 @@
 
 .event-hub-card__title {
 	margin: 0;
+	/* The theme's heading color can be a pale preset that reads as broken on
+	 * a card; pin the ink token for contrast and keep the scale in-card. */
+	color: var( --eh-ink );
 	font-family: var( --eh-sans );
-	font-size: var( --wp--preset--font-size--large, 1.375rem );
-	line-height: 1.25;
+	font-size: clamp( 1.15rem, 1.05rem + 0.35vw, 1.4rem );
+	font-weight: 700;
+	letter-spacing: -0.015em;
+	line-height: 1.3;
+	text-wrap: balance;
 }
 
 .event-hub-single__title {
@@ -451,7 +481,8 @@
 .event-hub-card__venue {
 	margin: 0;
 	color: var( --eh-muted );
-	font-size: var( --eh-font-s );
+	font-size: 0.8125rem;
+	line-height: 1.45;
 }
 
 /* 5.6: virtual-event badge — accent tint so it reads as a mode, not a
@@ -468,8 +499,11 @@
 }
 
 .event-hub-card__excerpt {
-	margin: 0 0 0.25rem;
+	margin: 0.1rem 0 0.3rem;
 	max-width: 42ch;
+	color: color-mix( in srgb, var( --eh-ink ) 82%, var( --eh-surface ) );
+	font-size: 0.9375rem;
+	line-height: 1.55;
 	/* Two-line clamp: long bodies must not balloon card heights (the grid
 	 * stretches rows to the tallest card). */
 	display: -webkit-box;
@@ -482,17 +516,18 @@
 .event-hub-card__categories {
 	margin: 0;
 	color: var( --eh-muted );
-	font-size: var( --eh-font-s );
+	font-size: 0.75rem;
+	font-weight: 600;
 	text-transform: uppercase;
-	letter-spacing: 0.06em;
+	letter-spacing: 0.05em;
 }
 
 /* Capacity bar. */
 .event-hub-card__progress {
 	width: 100%;
-	height: 0.5rem;
-	margin-block-start: 0.25rem;
-	background: #e2e8f0;
+	height: 0.4rem;
+	margin-block-start: 0.2rem;
+	background: #e8edf3;
 	border-radius: 999px;
 	overflow: hidden;
 }
@@ -510,8 +545,8 @@
 }
 
 .event-hub-card__details {
-	margin: 0.25rem 0 0;
-	font-size: var( --eh-font-s );
+	margin: 0.2rem 0 0;
+	font-size: 0.8125rem;
 }
 
 .event-hub-card__details a {
@@ -545,27 +580,49 @@
 	align-items: flex-start;
 	gap: 0.6rem;
 	width: 100%;
-	margin-block-start: 0.75rem;
-	padding-block-start: 0.75rem;
+	margin-block-start: 0.85rem;
+	padding-block-start: 0.85rem;
 	border-block-start: 1px solid var( --eh-line );
 }
 
 .event-hub-rsvp__count {
 	margin: 0;
 	color: var( --eh-muted );
-	font-size: var( --eh-font-s );
+	font-size: 0.8125rem;
+	line-height: 1.45;
 }
 
 .event-hub-rsvp__form {
-	display: flex;
-	flex-direction: column;
-	gap: 0.5rem;
+	display: grid;
+	grid-template-columns: 1fr;
+	gap: 0.6rem;
 	width: 100%;
 }
 
+/* Two-up once there is room: Name/Email and Seats/Phone share a row, so the
+ * expanded form does not turn the card into a tall single column. */
+@media ( min-width: 480px ) {
+	.event-hub-rsvp__form {
+		grid-template-columns: repeat( 2, minmax( 0, 1fr ) );
+	}
+
+	.event-hub-rsvp__field--full {
+		grid-column: 1 / -1;
+	}
+}
+
+.event-hub-rsvp__field {
+	display: flex;
+	flex-direction: column;
+	gap: 0.3rem;
+	min-width: 0;
+}
+
 .event-hub-rsvp__label {
-	font-size: var( --eh-font-s );
+	color: #334155;
+	font-size: 0.8125rem;
 	font-weight: 600;
+	line-height: 1.3;
 }
 
 .event-hub-rsvp__input {
@@ -575,13 +632,19 @@
 	box-sizing: border-box;
 	width: 100%;
 	max-width: 100%;
-	padding: .85rem .95rem;
+	padding: 0.65rem 0.8rem;
 	border: 1px solid var( --eh-line );
-	border-radius: var( --eh-radius-s );
+	border-radius: 0.5rem;
 	background: var( --eh-surface );
 	color: var( --eh-ink );
-	font-size: var( --eh-font-s );
+	font-size: 1rem;
 	font-family: inherit;
+	line-height: 1.4;
+	transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.event-hub-rsvp__input:hover {
+	border-color: color-mix( in srgb, var( --eh-ink ) 28%, transparent );
 }
 
 .event-hub-rsvp__input:focus-visible,
@@ -592,16 +655,18 @@
 }
 
 .event-hub-rsvp__button {
-	padding: 0.55rem 1.25rem;
+	padding: 0.7rem 1.25rem;
 	border: 1px solid transparent;
-	border-radius: var( --eh-radius-s );
+	border-radius: 0.5rem;
 	background: var( --eh-accent );
 	color: #fff;
-	font-size: var( --eh-font-s );
+	font-size: 0.9375rem;
 	font-weight: 600;
 	font-family: inherit;
+	letter-spacing: 0.01em;
 	cursor: pointer;
-	transition: filter 0.15s ease;
+	box-shadow: 0 1px 2px rgb( 15 23 42 / 0.12 );
+	transition: filter 0.15s ease, box-shadow 0.15s ease;
 }
 
 /* Full-width in card context; the single view overrides back to natural
@@ -612,12 +677,80 @@
 	align-self: stretch;
 }
 
+/* Pin the RSVP region to the card bottom when the copy is shorter than the
+ * row's tallest card (grid rows stretch), so the CTA lines up at the base. */
+.event-hub-card > .event-hub-rsvp {
+	margin-block-start: auto;
+}
+
 .event-hub-card .event-hub-rsvp__button {
 	width: 100%;
 }
 
+/* Progressive disclosure: the CTA is a <summary> wearing the primary button
+ * skin; opening it reveals the form. Closed, the card stays one screen tall. */
+.event-hub-rsvp__disclosure {
+	width: 100%;
+}
+
+.event-hub-rsvp__disclosure > summary {
+	box-sizing: border-box;
+	list-style: none;
+	text-align: center;
+	user-select: none;
+}
+
+.event-hub-rsvp__disclosure > summary::-webkit-details-marker {
+	display: none;
+}
+
+.event-hub-rsvp__disclosure > summary::marker {
+	content: "";
+}
+
+/* Open state: the toggle steps back so the submit reads as the primary
+ * action instead of two competing blue buttons. */
+.event-hub-rsvp__disclosure[open] > summary {
+	background: transparent;
+	border-color: var( --eh-line );
+	box-shadow: none;
+	color: var( --eh-muted );
+}
+
+.event-hub-rsvp__toggle-open {
+	display: none;
+}
+
+.event-hub-rsvp__disclosure[open] .event-hub-rsvp__toggle-closed {
+	display: none;
+}
+
+.event-hub-rsvp__disclosure[open] .event-hub-rsvp__toggle-open {
+	display: inline;
+}
+
+.event-hub-rsvp__panel {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	width: 100%;
+	margin-block-start: 0.6rem;
+}
+
+/* The confirmation panel takes over: hide the now-stale RSVP toggle. */
+.event-hub-rsvp:has( .event-hub-rsvp__success--active ) .event-hub-rsvp__disclosure {
+	display: none;
+}
+
 .event-hub-single .event-hub-rsvp__button {
 	width: auto;
+}
+
+/* On the single-event page the toggle keeps the old natural-width CTA
+ * instead of spanning the whole content column. */
+.event-hub-single .event-hub-rsvp__disclosure > summary {
+	display: inline-block;
+	min-width: 12rem;
 }
 
 .event-hub-rsvp__button:hover {
@@ -967,6 +1100,16 @@ a.event-hub-rsvp__register {
  * 5. Categories block + shared a11y/motion
  * ----------------------------------------------------------------------- */
 
+/* Side gutter: the chip row is typically placed directly above the Event
+ * List in the same bare template, so it must share the list's alignment
+ * instead of running to the viewport edges. */
+.event-hub-event-categories {
+	padding-inline: clamp( 1rem, 4vw, 3rem );
+	box-sizing: border-box;
+	padding-block-start: var( --eh-gap );
+	padding-block-end: calc( var( --eh-gap ) * 0.5 );
+}
+
 .event-hub-event-categories ul {
 	margin: 0;
 	padding: 0;
@@ -997,9 +1140,15 @@ a.event-hub-rsvp__register {
 }
 
 .event-hub-event-categories a:hover,
-.event-hub-event-categories a:focus-visible {
+.event-hub-event-categories a:focus-visible,
+.event-hub-event-categories a.is-active {
 	border-color: var( --eh-accent );
 	background: color-mix( in srgb, var( --eh-accent ) 10%, var( --eh-surface ) );
+}
+
+.event-hub-event-categories a.is-active {
+	color: var( --eh-ink );
+	font-weight: 700;
 }
 
 .event-hub-event-categories__empty {
@@ -1019,20 +1168,15 @@ a.event-hub-rsvp__register {
 
 @media ( max-width: 480px ) {
 	.event-hub-card__layout {
-		gap: 1rem;
+		gap: 0.4rem 0.5rem;
 	}
 
 	.event-hub-card__thumb {
 		display: none;
 	}
 
-	.event-hub-card__date {
-		min-width: 3.25rem;
-		padding: 0.5rem 0.5rem;
-	}
-
 	.event-hub-card__day {
-		font-size: 2rem;
+		font-size: 1.2rem;
 	}
 }
 
@@ -1070,6 +1214,7 @@ a.event-hub-rsvp__register {
 	display: grid;
 	grid-template-columns: repeat( auto-fill, minmax( 20rem, 1fr ) );
 	gap: var( --eh-gap, 1.5rem );
+	align-items: start;
 }
 
 /* Posts pagination: theme renders bare .nav-links links; scoped pill-style
