@@ -6,14 +6,90 @@
         "httpMethod": "POST",
         "path": "event-hub-rsvp",
         "responseMode": "onReceived",
-        "options": {}
+        "options": {
+          "rawBody": true
+        }
       },
       "id": "e1c7b3a2-1a11-4a01-9c01-000000000001",
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [220, 300],
+      "position": [
+        220,
+        300
+      ],
       "webhookId": "8f7e2b3c-6d1a-4c2b-9e5f-1a2b3c4d5e6f"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const raw = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8');\nconst body = JSON.parse(raw);\nconst item = $input.first();\nreturn [{ json: { ...item.json, body, rawBody: raw } }];"
+      },
+      "id": "e1c7b3a2-1a11-4a01-9c01-000000000005",
+      "name": "Read Raw Body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        420,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "binaryData": false,
+        "value": "={{ $json.rawBody }}",
+        "dataPropertyName": "expected",
+        "encoding": "hex"
+      },
+      "id": "e1c7b3a2-1a11-4a01-9c01-000000000006",
+      "name": "Compute HMAC",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        620,
+        300
+      ],
+      "credentials": {
+        "crypto": {
+          "id": "zKuzoR5ZAOGI3NXu",
+          "name": "Event Hub webhook secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "sig-equals",
+              "leftValue": "={{ 'sha256=' + $json.expected }}",
+              "rightValue": "={{ $json.headers['x-event-hub-signature'] || '' }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      },
+      "id": "e1c7b3a2-1a11-4a01-9c01-000000000007",
+      "name": "Signature Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        820,
+        300
+      ]
     },
     {
       "parameters": {
@@ -78,6 +154,18 @@
               "name": "site_url",
               "value": "={{ $json.body.site_url }}",
               "type": "string"
+            },
+            {
+              "id": "f11",
+              "name": "phone",
+              "value": "={{ $json.body.phone || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "f12",
+              "name": "note",
+              "value": "={{ $json.body.note || '' }}",
+              "type": "string"
             }
           ]
         },
@@ -87,7 +175,10 @@
       "name": "Normalize Fields",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [480, 300]
+      "position": [
+        1020,
+        300
+      ]
     },
     {
       "parameters": {
@@ -114,7 +205,9 @@
             "rsvp_status": "={{ $json.rsvp_status }}",
             "guests": "={{ $json.guests }}",
             "created_at": "={{ $json.created_at }}",
-            "site_url": "={{ $json.site_url }}"
+            "site_url": "={{ $json.site_url }}",
+            "phone": "={{ $json.phone }}",
+            "note": "={{ $json.note }}"
           },
           "matchingColumns": [],
           "schema": [],
@@ -123,25 +216,33 @@
         },
         "options": {}
       },
+      "disabled": true,
       "id": "e1c7b3a2-1a11-4a01-9c01-000000000003",
       "name": "Append RSVP to Google Sheets",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
-      "position": [760, 180]
+      "position": [
+        1300,
+        180
+      ]
     },
     {
       "parameters": {
         "sendTo": "={{ $json.email }}",
         "subject": "=Your RSVP is confirmed: {{ $json.event_name }}",
         "emailType": "text",
-        "message": "=Hi {{ $json.name }},\n\nThanks for registering for {{ $json.event_name }}.\n\nYour RSVP status: {{ $json.rsvp_status }}\nSeats booked: {{ $json.guests }}\n\nSee you there!\n{{ $json.site_url }}",
+        "message": "=Hi {{ $json.name }},\\n\\nThanks for registering for {{ $json.event_name }}.\\n\\nYour RSVP status: {{ $json.rsvp_status }}\\nSeats booked: {{ $json.guests }}{{ $json.phone ? '\\\\nPhone: ' + $json.phone : '' }}{{ $json.note ? '\\\\nNote: ' + $json.note : '' }}\\n\\nSee you there!\\n{{ $json.site_url }}",
         "options": {}
       },
+      "disabled": true,
       "id": "e1c7b3a2-1a11-4a01-9c01-000000000004",
       "name": "Send Confirmation Email",
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
-      "position": [760, 440]
+      "position": [
+        1300,
+        440
+      ]
     }
   ],
   "connections": {
@@ -149,11 +250,45 @@
       "main": [
         [
           {
-            "node": "Normalize Fields",
+            "node": "Read Raw Body",
             "type": "main",
             "index": 0
           }
         ]
+      ]
+    },
+    "Read Raw Body": {
+      "main": [
+        [
+          {
+            "node": "Compute HMAC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute HMAC": {
+      "main": [
+        [
+          {
+            "node": "Signature Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signature Valid?": {
+      "main": [
+        [
+          {
+            "node": "Normalize Fields",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
       ]
     },
     "Normalize Fields": {
