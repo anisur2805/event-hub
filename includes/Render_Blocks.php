@@ -27,7 +27,7 @@ final class Render_Blocks {
 	 * Builds the normalized event summary. Accepts a post ID or WP_Post.
 	 *
 	 * @param int|WP_Post $event Event post ID or object.
-	 * @return array{id:int,title:string,permalink:string,excerpt:string,start:string,end:string,venue:string,externalUrl:string,capacity:int|null,counts:array{going:int,waitlist:int},rsvpOpen:bool,status:string,cutoffClosed:bool,cutoffNotOpen:bool,categories:string[],category_names:string[]}
+	 * @return array{id:int,title:string,permalink:string,excerpt:string,start:string,end:string,venue:string,venueUrl:string,organizer:string,organizerUrl:string,externalUrl:string,capacity:int|null,counts:array{going:int,waitlist:int},rsvpOpen:bool,status:string,cutoffClosed:bool,cutoffNotOpen:bool,categories:string[],category_names:string[],tags:string[],tag_names:string[]}
 	 */
 	public static function summary( int|WP_Post $event ): array {
 		$post = get_post( $event );
@@ -41,6 +41,9 @@ final class Render_Blocks {
 				'start'          => '',
 				'end'            => '',
 				'venue'          => '',
+				'venueUrl'       => '',
+				'organizer'      => '',
+				'organizerUrl'   => '',
 				'externalUrl'    => '',
 				'capacity'       => null,
 				'counts'         => array(
@@ -53,6 +56,8 @@ final class Render_Blocks {
 				'cutoffNotOpen'  => false,
 				'categories'     => array(),
 				'category_names' => array(),
+				'tags'           => array(),
+				'tag_names'      => array(),
 			);
 		}
 
@@ -97,6 +102,22 @@ final class Render_Blocks {
 			}
 		}
 
+		$tags      = array();
+		$tag_names = array();
+		$tag_terms = get_the_terms( $post, 'eh_event_tag' );
+
+		if ( is_array( $tag_terms ) ) {
+			foreach ( $tag_terms as $term ) {
+				$tags[]      = (string) $term->slug;
+				$tag_names[] = (string) $term->name;
+			}
+		}
+
+		$venue_entity     = self::linked_entity( (int) $post->ID, 'eh_venue_id', 'eh_venue' );
+		$venue_url        = 0 !== $venue_entity['id'] ? (string) get_permalink( $venue_entity['id'] ) : '';
+		$organizer_entity = self::linked_entity( (int) $post->ID, 'eh_organizer_id', 'eh_organizer' );
+		$organizer_url    = 0 !== $organizer_entity['id'] ? (string) get_permalink( $organizer_entity['id'] ) : '';
+
 		return array(
 			'id'             => (int) $post->ID,
 			'title'          => $title,
@@ -105,6 +126,9 @@ final class Render_Blocks {
 			'start'          => self::meta_iso( $post->ID, 'eh_start' ),
 			'end'            => self::meta_iso( $post->ID, 'eh_end' ),
 			'venue'          => $venue,
+			'venueUrl'       => $venue_url,
+			'organizer'      => $organizer_entity['title'],
+			'organizerUrl'   => $organizer_url,
 			'externalUrl'    => self::external_url( $post->ID ),
 			'capacity'       => $capacity,
 			'counts'         => $counts,
@@ -114,6 +138,8 @@ final class Render_Blocks {
 			'cutoffNotOpen'  => $cutoffs['not_open'],
 			'categories'     => $categories,
 			'category_names' => $category_names,
+			'tags'           => $tags,
+			'tag_names'      => $tag_names,
 		);
 	}
 
@@ -130,6 +156,100 @@ final class Render_Blocks {
 		$linked = self::linked_entity( $event_id, 'eh_venue_id', 'eh_venue' );
 
 		return '' !== $linked['title'] ? $linked['title'] : (string) get_post_meta( $event_id, 'eh_venue', true );
+	}
+
+	/**
+	 * Reads structured address parts for a venue post (UF-02).
+	 *
+	 * @param int $venue_id Venue post ID.
+	 * @return array{street:string,city:string,state:string,postal_code:string,country:string}
+	 */
+	public static function venue_address_parts( int $venue_id ): array {
+		return array(
+			'street'      => trim( (string) get_post_meta( $venue_id, 'eh_venue_address', true ) ),
+			'city'        => trim( (string) get_post_meta( $venue_id, 'eh_venue_city', true ) ),
+			'state'       => trim( (string) get_post_meta( $venue_id, 'eh_venue_state', true ) ),
+			'postal_code' => trim( (string) get_post_meta( $venue_id, 'eh_venue_postal_code', true ) ),
+			'country'     => trim( (string) get_post_meta( $venue_id, 'eh_venue_country', true ) ),
+		);
+	}
+
+	/**
+	 * Formats a venue's structured address into a readable single line.
+	 *
+	 * @param int $venue_id Venue post ID.
+	 * @return string
+	 */
+	public static function venue_formatted_address( int $venue_id ): string {
+		$parts = self::venue_address_parts( $venue_id );
+		$city  = trim( implode( ', ', array_filter( array( $parts['city'], $parts['state'] ), static fn ( string $v ): bool => '' !== $v ) ) );
+		$tail  = trim( implode( ' ', array_filter( array( $city, $parts['postal_code'] ), static fn ( string $v ): bool => '' !== $v ) ) );
+
+		return implode(
+			', ',
+			array_filter(
+				array( $parts['street'], $tail, $parts['country'] ),
+				static fn ( string $v ): bool => '' !== $v
+			)
+		);
+	}
+
+	/**
+	 * Validates an organizer-provided absolute http(s) URL with a host.
+	 *
+	 * @param string $raw Raw URL string.
+	 * @return string Validated URL, or '' when empty/invalid.
+	 */
+	public static function gate_http_url( string $raw ): string {
+		$raw = trim( $raw );
+
+		if ( '' === $raw ) {
+			return '';
+		}
+
+		$url = esc_url_raw( $raw, array( 'http', 'https' ) );
+
+		if ( '' === $url ) {
+			return '';
+		}
+
+		$parts  = wp_parse_url( $url );
+		$scheme = is_array( $parts ) ? strtolower( (string) ( $parts['scheme'] ?? '' ) ) : '';
+		$host   = is_array( $parts ) ? (string) ( $parts['host'] ?? '' ) : '';
+
+		return ( in_array( $scheme, array( 'http', 'https' ), true ) && '' !== $host ) ? $url : '';
+	}
+
+	/**
+	 * Validates decimal latitude (-90..90). Shared by Venue_Meta_Box and
+	 * Structured_Data so write and read paths never disagree.
+	 *
+	 * @param string $value Raw latitude string.
+	 * @return bool
+	 */
+	public static function is_valid_lat( string $value ): bool {
+		return 1 === preg_match( '/^-?([0-8]?[0-9](\.[0-9]+)?|90(\.0+)?)\z/', trim( $value ) );
+	}
+
+	/**
+	 * Validates decimal longitude (-180..180). Shared by Venue_Meta_Box and
+	 * Structured_Data so write and read paths never disagree.
+	 *
+	 * @param string $value Raw longitude string.
+	 * @return bool
+	 */
+	public static function is_valid_lng( string $value ): bool {
+		return 1 === preg_match( '/^-?((1[0-7][0-9]|[0-9]?[0-9])(\.[0-9]+)?|180(\.0+)?)\z/', trim( $value ) );
+	}
+
+	/**
+	 * Validated public website URL for a venue post (http/https + host).
+	 *
+	 * @param int $venue_id Venue post ID.
+	 * @return string
+	 */
+	public static function venue_website_url( int $venue_id ): string {
+		return self::gate_http_url( (string) get_post_meta( $venue_id, 'eh_venue_website', true ) );
 	}
 
 	/**
@@ -1206,137 +1326,388 @@ final class Render_Blocks {
 	}
 
 	/**
-	 * Loads events whose START falls inside the half-open month window
-	 * [first day 00:00, first day of next month 00:00) — standard calendar
-	 * semantics (an event belongs to the month it starts in, even if it runs
-	 * into the next). Published only; the query is uncached cheap per render
-	 * on a bounded CPT.
+	 * Loads events overlapping the inclusive date window [start_day, end_day]
+	 * (YYYY-MM-DD, event-local calendar days). The SQL query uses a widened
+	 * ±1-day superset for per-event timezones; exact day-overlap filtering
+	 * runs in PHP. Multi-day events appear in every window they overlap.
 	 *
-	 * @param array{year:int,month:int} $month Month to load.
+	 * @param string $win_start_day Inclusive window start date (Y-m-d).
+	 * @param string $win_end_day   Inclusive window end date (Y-m-d).
 	 * @return array<int,array<string,mixed>> summary() shapes, start ASC.
 	 */
-	public static function calendar_month_events( array $month ): array {
-		// The SQL window is per-event-zone-safe (month_window_sql supplies
-		// a widened site-local superset); the EXACT month membership and
-		// day placement both run per event in PHP below, in the event's
-		// own zone. Stored eh_start is the event-zone wall clock.
-		list( $after_sql, $before_sql ) = self::month_window_sql( $month['year'], $month['month'] );
+	public static function calendar_window_events( string $win_start_day, string $win_end_day ): array {
+		$offset     = (int) ( get_option( 'gmt_offset' ) * HOUR_IN_SECONDS );
+		$start_ts   = gmmktime( 0, 0, 0, (int) substr( $win_start_day, 5, 2 ), (int) substr( $win_start_day, 8, 2 ), (int) substr( $win_start_day, 0, 4 ) );
+		$end_ts     = gmmktime( 23, 59, 59, (int) substr( $win_end_day, 5, 2 ), (int) substr( $win_end_day, 8, 2 ), (int) substr( $win_end_day, 0, 4 ) );
+		$after_sql  = gmdate( 'Y-m-d H:i:s', $start_ts + $offset - DAY_IN_SECONDS );
+		$before_sql = gmdate( 'Y-m-d H:i:s', $end_ts + $offset + DAY_IN_SECONDS );
+
+		/**
+		 * Filters the maximum number of events loaded per calendar window (UF-03).
+		 *
+		 * @param int $max Default cap (500).
+		 */
+		$max_events = max( 1, (int) apply_filters( 'event_hub_calendar_max_events', 500 ) );
 
 		$query = new \WP_Query(
 			array(
 				'post_type'      => 'eh_event',
 				'post_status'    => 'publish',
-				// A month grid must show a full month, not the first page of
-				// one; the CPT is bounded (an events site rarely tops this).
-				'posts_per_page' => 200, // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_posts_per_page -- full-month grid is the feature.
+				'posts_per_page' => $max_events, // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_posts_per_page -- full-window calendar is the feature.
 				'orderby'        => 'meta_value',
 				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- chronology sort on a bounded CPT.
 				'meta_key'       => 'eh_start',
 				'order'          => 'ASC',
 				'no_found_rows'  => true,
-				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- the month filter IS the feature.
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- overlap window filter IS the feature.
 				'meta_query'     => array(
+					'relation' => 'AND',
 					array(
 						'key'     => 'eh_start',
-						'value'   => array( $after_sql, $before_sql ),
-						'compare' => 'BETWEEN',
+						'value'   => $before_sql,
+						'compare' => '<=',
 						'type'    => 'DATETIME',
+					),
+					array(
+						'relation' => 'OR',
+						array(
+							'key'     => 'eh_end',
+							'value'   => $after_sql,
+							'compare' => '>=',
+							'type'    => 'DATETIME',
+						),
+						array(
+							'relation' => 'AND',
+							array(
+								'key'     => 'eh_end',
+								'compare' => 'NOT EXISTS',
+							),
+							array(
+								'key'     => 'eh_start',
+								'value'   => $after_sql,
+								'compare' => '>=',
+								'type'    => 'DATETIME',
+							),
+						),
+						array(
+							'relation' => 'AND',
+							array(
+								'key'   => 'eh_end',
+								'value' => '',
+							),
+							array(
+								'key'     => 'eh_start',
+								'value'   => $after_sql,
+								'compare' => '>=',
+								'type'    => 'DATETIME',
+							),
+						),
 					),
 				),
 			)
 		);
 
-		// Exact per-event month check (per-event timezone): the summary's
-		// start ISO carries the event-zone offset, so format('Y-m') is the
-		// event-zone month — the month a resident of that zone would name.
 		$events = array();
 
 		foreach ( is_array( $query->posts ) ? $query->posts : array() as $post ) {
 			$summary = self::summary( $post );
+			$range   = self::event_day_range( $summary );
 
-			try {
-				$start_dt = new \DateTimeImmutable( (string) $summary['start'] );
-			} catch ( \Exception $e ) {
+			if ( null === $range ) {
 				continue;
 			}
 
-			if ( $start_dt->format( 'Y-m' ) !== sprintf( '%04d-%02d', $month['year'], $month['month'] ) ) {
-				continue;
+			if ( $range['start'] <= $win_end_day && $range['end'] >= $win_start_day ) {
+				$events[] = $summary;
 			}
-
-			$events[] = $summary;
 		}
 
 		return $events;
 	}
 
 	/**
-	 * Renders the event-calendar block (attribute: initialMonth, ROADMAP
-	 * §3.3): a server-rendered month grid of published events keyed by the
-	 * START day in the site timezone. No-JS navigation uses prev/next GET
-	 * links carrying `eh_month=YYYY-MM`; with JS the calendar action
-	 * (calendar.ts) swallows the click, fetches the same URL and swaps only
-	 * the `.event-hub-calendar__body` child — the head with the nav links is
-	 * never swapped, so its directives stay hydrated for every later click.
+	 * Loads events overlapping the given month (UF-03: multi-day events
+	 * spanning across month boundaries appear in every month they touch).
+	 *
+	 * @param array{year:int,month:int} $month Month to load.
+	 * @return array<int,array<string,mixed>> summary() shapes, start ASC.
+	 */
+	public static function calendar_month_events( array $month ): array {
+		$first = new \DateTimeImmutable( sprintf( '%04d-%02d-01 12:00:00', $month['year'], $month['month'] ), wp_timezone() );
+		$last  = $first->format( 'Y-m-t' );
+
+		return self::calendar_window_events( $first->format( 'Y-m-d' ), $last );
+	}
+
+	/**
+	 * Returns an event's inclusive [start, end] calendar days (Y-m-d) in its
+	 * own timezone (summary ISOs carry the event-zone offset).
+	 *
+	 * @param array<string,mixed> $summary Render_Blocks::summary() output.
+	 * @return array{start:string,end:string}|null
+	 */
+	private static function event_day_range( array $summary ): ?array {
+		$start_raw = (string) ( $summary['start'] ?? '' );
+
+		if ( '' === $start_raw ) {
+			return null;
+		}
+
+		try {
+			$start_dt = new \DateTimeImmutable( $start_raw );
+		} catch ( \Exception $e ) {
+			return null;
+		}
+
+		$end_raw = (string) ( $summary['end'] ?? '' );
+		$end_dt  = $start_dt;
+
+		if ( '' !== $end_raw ) {
+			try {
+				$parsed_end = new \DateTimeImmutable( $end_raw );
+				if ( $parsed_end >= $start_dt ) {
+					$end_dt = $parsed_end;
+				}
+			} catch ( \Exception $e ) {
+				$end_dt = $start_dt;
+			}
+		}
+
+		return array(
+			'start' => $start_dt->format( 'Y-m-d' ),
+			'end'   => $end_dt->format( 'Y-m-d' ),
+		);
+	}
+
+	/**
+	 * Expands events into a map keyed by Y-m-d date inside [win_start, win_end],
+	 * annotating each occurrence with span position (`single|start|mid|end`).
+	 *
+	 * @param array<int,array<string,mixed>> $events        Summary rows.
+	 * @param string                         $win_start_day Inclusive Y-m-d.
+	 * @param string                         $win_end_day   Inclusive Y-m-d.
+	 * @return array<string,array<int,array{summary:array<string,mixed>,span:string}>>
+	 */
+	private static function expand_events_by_date( array $events, string $win_start_day, string $win_end_day ): array {
+		$by_date = array();
+		$utc     = new \DateTimeZone( 'UTC' );
+
+		foreach ( $events as $summary ) {
+			$range = self::event_day_range( $summary );
+
+			if ( null === $range ) {
+				continue;
+			}
+
+			$is_multi = $range['start'] < $range['end'];
+			$from     = max( $range['start'], $win_start_day );
+			$to       = min( $range['end'], $win_end_day );
+
+			$cursor = new \DateTimeImmutable( $from . ' 12:00:00', $utc );
+			$limit  = new \DateTimeImmutable( $to . ' 12:00:00', $utc );
+
+			while ( $cursor <= $limit ) {
+				$day_iso = $cursor->format( 'Y-m-d' );
+				$span    = 'single';
+
+				if ( $is_multi ) {
+					if ( $day_iso === $range['start'] ) {
+						$span = 'start';
+					} elseif ( $day_iso === $range['end'] ) {
+						$span = 'end';
+					} else {
+						$span = 'mid';
+					}
+				}
+
+				$by_date[ $day_iso ][] = array(
+					'summary' => $summary,
+					'span'    => $span,
+				);
+
+				$cursor = $cursor->modify( '+1 day' );
+			}
+		}
+
+		return $by_date;
+	}
+
+	/**
+	 * Resolves the active calendar view (`grid|list|week|day`).
+	 * GET `?eh_view=` wins over the block attribute; junk falls back safely.
+	 *
+	 * @param string $attr_view Block attribute value.
+	 * @return string
+	 */
+	private static function calendar_view( string $attr_view ): string {
+		$allowed = array( 'grid', 'list', 'week', 'day' );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view selector, no state change.
+		$get_view = isset( $_GET['eh_view'] ) ? sanitize_key( wp_unslash( (string) $_GET['eh_view'] ) ) : '';
+
+		if ( in_array( $get_view, $allowed, true ) ) {
+			return $get_view;
+		}
+
+		return in_array( $attr_view, $allowed, true ) ? $attr_view : 'grid';
+	}
+
+	/**
+	 * Resolves the anchor date (Y-m-d) for week/day views.
+	 * Priority: valid `?eh_date=YYYY-MM-DD`, else 1st of `?eh_month`/initialMonth
+	 * if explicitly set, else today in site time.
+	 *
+	 * @param array{year:int,month:int,iso:string} $month Resolved month array.
+	 * @return string Y-m-d.
+	 */
+	private static function calendar_anchor_date( array $month ): string {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only date selector, no state change.
+		$get_date = isset( $_GET['eh_date'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['eh_date'] ) ) : '';
+
+		if ( 1 === preg_match( '/^(\d{4})-(\d{2})-(\d{2})\z/', $get_date, $m ) ) {
+			if ( checkdate( (int) $m[2], (int) $m[3], (int) $m[1] ) ) {
+				return $get_date;
+			}
+		}
+
+		$now_dt = new \DateTimeImmutable( 'now', wp_timezone() );
+
+		if ( $month['iso'] === $now_dt->format( 'Y-m' ) ) {
+			return $now_dt->format( 'Y-m-d' );
+		}
+
+		return $month['iso'] . '-01';
+	}
+
+	/**
+	 * Renders the event-calendar block (attributes: initialMonth, view).
+	 * Supports `grid` (month), `week`, `day`, and `list` views with multi-day
+	 * event spanning (UF-03). All nav/view links work without JS and route
+	 * smoothly through `@wordpress/interactivity-router` with JS.
 	 *
 	 * @param array<string,mixed> $attributes Block attributes.
 	 * @return string
 	 */
 	public static function render_calendar_block( array $attributes ): string {
 		$month_iso = isset( $attributes['initialMonth'] ) ? sanitize_text_field( (string) $attributes['initialMonth'] ) : '';
+		$attr_view = isset( $attributes['view'] ) ? sanitize_key( (string) $attributes['view'] ) : 'grid';
+		$view      = self::calendar_view( $attr_view );
 
-		// View selector (§5B list view): junk forges fall back to the grid —
-		// the pre-list look.
-		$view = isset( $attributes['view'] ) && 'list' === $attributes['view'] ? 'list' : 'grid';
-
-		$month  = self::calendar_month( $month_iso );
-		$events = self::calendar_month_events( $month );
-
-		// Column order honors the site's start_of_week option (0 Sunday …
-		// 6 Saturday); day 1 sits in column (w - start_of_week + 7) % 7.
+		$month         = self::calendar_month( $month_iso );
+		$anchor_iso    = self::calendar_anchor_date( $month );
 		$start_of_week = (int) get_option( 'start_of_week' );
 
-		// Site-timezone anchors at NOON: day-1 anchors cannot hit the
-		// "-1 month from the 31st" overflow (modify() from the 1st always
-		// lands on the 1st), and noon dodges DST edges at midnight.
 		$anchor = static function ( string $time ): \DateTimeImmutable {
 			return new \DateTimeImmutable( $time, wp_timezone() );
 		};
 
-		$first = $anchor( sprintf( '%04d-%02d-01 12:00:00', $month['year'], $month['month'] ) );
-
-		$leading_blanks = ( ( (int) $first->format( 'w' ) ) - $start_of_week + 7 ) % 7;
-		$days_in_month  = (int) $first->format( 't' );
-
-		$prev_iso = $first->modify( '-1 month' )->format( 'Y-m' );
-		$next_iso = $first->modify( '+1 month' )->format( 'Y-m' );
+		$now_dt      = new \DateTimeImmutable( 'now', wp_timezone() );
+		$today_iso   = $now_dt->format( 'Y-m-d' );
+		$today_month = $now_dt->format( 'Y-m' );
 
 		$base_url = home_url( esc_url_raw( isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( (string) $_SERVER['REQUEST_URI'] ) : '/' ) );
-		$base_url = remove_query_arg( 'eh_month', $base_url );
+		$base_url = remove_query_arg( array( 'eh_month', 'eh_date', 'eh_view' ), $base_url );
 
-		$month_label = wp_date( 'F Y', $first->getTimestamp() );
+		$week_start     = $anchor( $anchor_iso . ' 12:00:00' );
+		$leading_blanks = 0;
+		$days_in_month  = 0;
 
-		// Group the flat summary list by day-of-month. summary()['start'] is
-		// ISO 8601 WITH the site offset (or parsed against the site zone when
-		// offset-less), so format('j') is the site-local calendar day.
-		$by_day = array();
+		// Compute window bounds, nav URLs, and heading per view.
+		if ( 'week' === $view ) {
+			$anchor_dt  = $anchor( $anchor_iso . ' 12:00:00' );
+			$diff       = ( ( (int) $anchor_dt->format( 'w' ) ) - $start_of_week + 7 ) % 7;
+			$week_start = $anchor_dt->modify( "-{$diff} day" );
+			$week_end   = $week_start->modify( '+6 day' );
+			$win_start  = $week_start->format( 'Y-m-d' );
+			$win_end    = $week_end->format( 'Y-m-d' );
+			$events     = self::calendar_window_events( $win_start, $win_end );
+			$by_date    = self::expand_events_by_date( $events, $win_start, $win_end );
 
-		foreach ( $events as $summary ) {
-			try {
-				$start_dt = new \DateTimeImmutable( (string) $summary['start'], wp_timezone() );
-			} catch ( \Exception $e ) {
-				continue;
+			$prev_url   = add_query_arg(
+				array(
+					'eh_view' => 'week',
+					'eh_date' => $week_start->modify( '-7 day' )->format( 'Y-m-d' ),
+				),
+				$base_url
+			);
+			$next_url   = add_query_arg(
+				array(
+					'eh_view' => 'week',
+					'eh_date' => $week_start->modify( '+7 day' )->format( 'Y-m-d' ),
+				),
+				$base_url
+			);
+			$prev_label = __( 'Previous week', 'event-hub' );
+			$next_label = __( 'Next week', 'event-hub' );
+			$label      = sprintf(
+				/* translators: 1: week start date, 2: week end date. */
+				__( '%1$s – %2$s', 'event-hub' ),
+				wp_date( 'M j', $week_start->getTimestamp() ),
+				wp_date( 'M j, Y', $week_end->getTimestamp() )
+			);
+			$count_text = sprintf(
+				/* translators: %s: number of events. */
+				_n( '%s event this week', '%s events this week', count( $events ), 'event-hub' ),
+				(string) number_format_i18n( count( $events ) )
+			);
+		} elseif ( 'day' === $view ) {
+			$day_dt  = $anchor( $anchor_iso . ' 12:00:00' );
+			$win_day = $day_dt->format( 'Y-m-d' );
+			$events  = self::calendar_window_events( $win_day, $win_day );
+			$by_date = array();
+
+			$prev_url   = add_query_arg(
+				array(
+					'eh_view' => 'day',
+					'eh_date' => $day_dt->modify( '-1 day' )->format( 'Y-m-d' ),
+				),
+				$base_url
+			);
+			$next_url   = add_query_arg(
+				array(
+					'eh_view' => 'day',
+					'eh_date' => $day_dt->modify( '+1 day' )->format( 'Y-m-d' ),
+				),
+				$base_url
+			);
+			$prev_label = wp_date( 'M j', $day_dt->modify( '-1 day' )->getTimestamp() );
+			$next_label = wp_date( 'M j', $day_dt->modify( '+1 day' )->getTimestamp() );
+			$label      = wp_date( 'l, F j, Y', $day_dt->getTimestamp() );
+			$count_text = sprintf(
+				/* translators: %s: number of events. */
+				_n( '%s event on this day', '%s events on this day', count( $events ), 'event-hub' ),
+				(string) number_format_i18n( count( $events ) )
+			);
+		} else {
+			$first          = $anchor( sprintf( '%04d-%02d-01 12:00:00', $month['year'], $month['month'] ) );
+			$leading_blanks = ( ( (int) $first->format( 'w' ) ) - $start_of_week + 7 ) % 7;
+			$days_in_month  = (int) $first->format( 't' );
+			$win_start      = $first->format( 'Y-m-d' );
+			$win_end        = $first->format( 'Y-m-t' );
+			$events         = self::calendar_month_events( $month );
+			$by_date        = self::expand_events_by_date( $events, $win_start, $win_end );
+
+			$prev_iso  = $first->modify( '-1 month' )->format( 'Y-m' );
+			$next_iso  = $first->modify( '+1 month' )->format( 'Y-m' );
+			$prev_args = array( 'eh_month' => $prev_iso );
+			$next_args = array( 'eh_month' => $next_iso );
+			if ( 'list' === $view ) {
+				$prev_args['eh_view'] = 'list';
+				$next_args['eh_view'] = 'list';
 			}
-
-			$by_day[ (int) $start_dt->format( 'j' ) ][] = $summary;
+			$prev_url   = add_query_arg( $prev_args, $base_url );
+			$next_url   = add_query_arg( $next_args, $base_url );
+			$prev_label = wp_date( 'F Y', $first->modify( '-1 month' )->getTimestamp() );
+			$next_label = wp_date( 'F Y', $first->modify( '+1 month' )->getTimestamp() );
+			$label      = wp_date( 'F Y', $first->getTimestamp() );
+			$count_text = self::calendar_count_text( count( $events ) );
 		}
 
-		$event_count = count( $events );
-
-		// "Today" marker in site time — the frame the grid indexes in.
-		$now_dt      = new \DateTimeImmutable( 'now', wp_timezone() );
-		$today_month = $now_dt->format( 'Y-m' );
-		$today_day   = (int) $now_dt->format( 'j' );
+		$view_tabs = array(
+			'grid' => __( 'Month', 'event-hub' ),
+			'week' => __( 'Week', 'event-hub' ),
+			'day'  => __( 'Day', 'event-hub' ),
+			'list' => __( 'List', 'event-hub' ),
+		);
 
 		$context = array(
 			'busy' => false,
@@ -1345,7 +1716,7 @@ final class Render_Blocks {
 		ob_start();
 		?>
 		<div
-			<?php echo get_block_wrapper_attributes( array( 'class' => 'event-hub-event-calendar' . ( 'list' === $view ? ' event-hub-event-calendar--view-list' : '' ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- core helper output. ?>
+			<?php echo get_block_wrapper_attributes( array( 'class' => 'event-hub-event-calendar event-hub-event-calendar--view-' . $view ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- core helper output. ?>
 			data-wp-interactive="event-hub"
 			data-wp-router-region="event-hub-calendar"
 			data-wp-class--is-busy="context.busy"
@@ -1354,26 +1725,40 @@ final class Render_Blocks {
 			<div class="event-hub-calendar__head">
 				<a
 					class="event-hub-calendar__nav event-hub-calendar__nav--prev"
-					href="<?php echo esc_url( add_query_arg( 'eh_month', $prev_iso, $base_url ) ); ?>"
+					href="<?php echo esc_url( $prev_url ); ?>"
 					data-wp-on--click="actions.calendarNav"
-				>&larr; <?php echo esc_html( wp_date( 'F Y', $first->modify( '-1 month' )->getTimestamp() ) ); ?></a>
+				>&larr; <?php echo esc_html( (string) $prev_label ); ?></a>
+				<nav class="event-hub-calendar__views" aria-label="<?php esc_attr_e( 'Calendar view', 'event-hub' ); ?>">
+					<?php foreach ( $view_tabs as $tab_key => $tab_label ) : ?>
+						<?php
+						$tab_args = array( 'eh_view' => $tab_key );
+						if ( 'week' === $tab_key || 'day' === $tab_key ) {
+							$tab_args['eh_date'] = $anchor_iso;
+						} else {
+							$tab_args['eh_month'] = $month['iso'];
+						}
+						$is_active = $tab_key === $view;
+						?>
+						<a
+							class="event-hub-calendar__view-link<?php echo $is_active ? ' is-active' : ''; ?>"
+							href="<?php echo esc_url( add_query_arg( $tab_args, $base_url ) ); ?>"
+							data-wp-on--click="actions.calendarNav"
+							<?php echo $is_active ? 'aria-current="true"' : ''; ?>
+						><?php echo esc_html( $tab_label ); ?></a>
+					<?php endforeach; ?>
+				</nav>
 				<a
 					class="event-hub-calendar__nav event-hub-calendar__nav--next"
-					href="<?php echo esc_url( add_query_arg( 'eh_month', $next_iso, $base_url ) ); ?>"
+					href="<?php echo esc_url( $next_url ); ?>"
 					data-wp-on--click="actions.calendarNav"
-				><?php echo esc_html( wp_date( 'F Y', $first->modify( '+1 month' )->getTimestamp() ) ); ?> &rarr;</a>
+				><?php echo esc_html( (string) $next_label ); ?> &rarr;</a>
 			</div>
 
 			<div class="event-hub-calendar__body">
-				<p class="event-hub-calendar__label" aria-live="polite"><?php echo esc_html( $month_label ); ?></p>
+				<p class="event-hub-calendar__label" aria-live="polite"><?php echo esc_html( (string) $label ); ?></p>
 
 				<?php if ( 'list' === $view ) : ?>
 					<?php
-					// List view (§5B): the month's events as compact rows —
-					// the SAME render_row() the Event List list layout uses,
-					// so a month boundary swap keeps one visual language.
-					// Start-ASC from calendar_month_events; the month GET/attr
-					// navigation rides the identical head/region as the grid.
 					foreach ( $events as $month_summary ) {
 						echo self::render_row( $month_summary ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- render_row escapes internally.
 					}
@@ -1385,14 +1770,69 @@ final class Render_Blocks {
 						);
 					}
 					?>
+				<?php elseif ( 'day' === $view ) : ?>
+					<?php
+					foreach ( $events as $day_summary ) {
+						echo self::render_row( $day_summary ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- render_row escapes internally.
+					}
+
+					if ( array() === $events ) {
+						printf(
+							'<p class="event-hub-calendar__empty">%s</p>',
+							esc_html__( 'No events scheduled for this day.', 'event-hub' )
+						);
+					}
+					?>
+				<?php elseif ( 'week' === $view ) : ?>
+					<table class="event-hub-calendar__grid event-hub-calendar__week" role="grid">
+						<thead>
+							<tr>
+								<?php
+								for ( $i = 0; $i < 7; $i++ ) {
+									$col_dt = $week_start->modify( "+{$i} day" );
+									printf(
+										'<th scope="col">%1$s<span class="event-hub-calendar__week-date">%2$s</span></th>',
+										esc_html( wp_date( 'D', $col_dt->getTimestamp() ) ),
+										esc_html( wp_date( 'j', $col_dt->getTimestamp() ) )
+									);
+								}
+								?>
+							</tr>
+						</thead>
+						<tbody>
+							<tr>
+								<?php
+								for ( $i = 0; $i < 7; $i++ ) {
+									$col_dt     = $week_start->modify( "+{$i} day" );
+									$col_iso    = $col_dt->format( 'Y-m-d' );
+									$day_items  = $by_date[ $col_iso ] ?? array();
+									$cell_class = 'event-hub-calendar__cell' . ( $today_iso === $col_iso ? ' event-hub-calendar__cell--today' : '' );
+
+									printf( '<td class="%s">', esc_attr( $cell_class ) );
+									if ( array() !== $day_items ) {
+										echo '<ul class="event-hub-calendar__events">';
+										foreach ( $day_items as $item ) {
+											$span_class = 'single' !== $item['span'] ? ' event-hub-calendar__event--span-' . $item['span'] : '';
+											printf(
+												'<li class="event-hub-calendar__event%1$s"><a href="%2$s">%3$s</a></li>',
+												esc_attr( $span_class ),
+												esc_url( (string) $item['summary']['permalink'] ),
+												esc_html( (string) $item['summary']['title'] )
+											);
+										}
+										echo '</ul>';
+									}
+									echo '</td>';
+								}
+								?>
+							</tr>
+						</tbody>
+					</table>
 				<?php else : ?>
 				<table class="event-hub-calendar__grid" role="grid">
 					<thead>
 						<tr>
 							<?php
-							// Weekday labels: 2023-01-01 is a Sunday; column i
-							// is (start_of_week + i) % 7 days after it. The
-							// weekday of a fixed date is timezone-independent.
 							$sunday = $anchor( '2023-01-01 12:00:00' );
 
 							for ( $i = 0; $i < 7; $i++ ) {
@@ -1421,10 +1861,11 @@ final class Render_Blocks {
 									continue;
 								}
 
-								$day_events = $by_day[ $day ] ?? array();
-								$classes    = 'event-hub-calendar__cell';
+								$day_iso   = sprintf( '%04d-%02d-%02d', $month['year'], $month['month'], $day );
+								$day_items = $by_date[ $day_iso ] ?? array();
+								$classes   = 'event-hub-calendar__cell';
 
-								if ( $today_month === $month['iso'] && $today_day === $day ) {
+								if ( $today_month === $month['iso'] && (int) $now_dt->format( 'j' ) === $day ) {
 									$classes .= ' event-hub-calendar__cell--today';
 								}
 
@@ -1434,14 +1875,16 @@ final class Render_Blocks {
 									esc_html( (string) number_format_i18n( $day ) )
 								);
 
-								if ( array() !== $day_events ) {
+								if ( array() !== $day_items ) {
 									echo '<ul class="event-hub-calendar__events">';
 
-									foreach ( $day_events as $day_summary ) {
+									foreach ( $day_items as $item ) {
+										$span_class = 'single' !== $item['span'] ? ' event-hub-calendar__event--span-' . $item['span'] : '';
 										printf(
-											'<li class="event-hub-calendar__event"><a href="%1$s">%2$s</a></li>',
-											esc_url( (string) $day_summary['permalink'] ),
-											esc_html( (string) $day_summary['title'] )
+											'<li class="event-hub-calendar__event%1$s"><a href="%2$s">%3$s</a></li>',
+											esc_attr( $span_class ),
+											esc_url( (string) $item['summary']['permalink'] ),
+											esc_html( (string) $item['summary']['title'] )
 										);
 									}
 
@@ -1458,10 +1901,10 @@ final class Render_Blocks {
 				</table>
 				<?php endif; ?>
 
-				<p class="event-hub-calendar__count"><?php echo esc_html( self::calendar_count_text( $event_count ) ); ?></p>
+				<p class="event-hub-calendar__count"><?php echo esc_html( $count_text ); ?></p>
 
 				<noscript>
-					<p class="event-hub-calendar__noscript"><?php esc_html_e( 'Use the month links to browse other months.', 'event-hub' ); ?></p>
+					<p class="event-hub-calendar__noscript"><?php esc_html_e( 'Use the links above to browse other dates and views.', 'event-hub' ); ?></p>
 				</noscript>
 			</div>
 		</div>
@@ -1491,7 +1934,13 @@ final class Render_Blocks {
 	 */
 	public static function render_event_card_block( array $attributes ): string {
 		$event_id = isset( $attributes['eventId'] ) ? absint( $attributes['eventId'] ) : 0;
-		$summary  = self::summary( $event_id );
+		$post     = get_post( $event_id );
+
+		if ( ! $post instanceof WP_Post || 'eh_event' !== $post->post_type || 'publish' !== $post->post_status ) {
+			return '';
+		}
+
+		$summary = self::summary( $post );
 
 		$wrapper = get_block_wrapper_attributes( array( 'class' => 'event-hub-event-card' ) );
 
@@ -1664,17 +2113,30 @@ final class Render_Blocks {
 					</p>
 					<?php if ( '' !== (string) $s['venue'] ) : ?>
 						<?php
-						// §5B directions link: the venue line becomes an anchor
-						// when the LINKED venue carries a valid directions URL
-						// (organizer-provided; free-text venues render plain).
+						// UF-02 + §5B: link venue title to its public profile
+						// when linked; keep organizer-provided directions URL
+						// as a separate action link so neither hides the other.
 						$directions = self::venue_directions_url( (int) $s['id'] );
+						$venue_url  = (string) ( $s['venueUrl'] ?? '' );
 						?>
 						<p class="event-hub-single__venue">
-							<?php if ( '' !== $directions ) : ?>
+							<?php if ( '' !== $venue_url ) : ?>
+								<a href="<?php echo esc_url( $venue_url ); ?>"><?php echo esc_html( (string) $s['venue'] ); ?></a>
+							<?php elseif ( '' !== $directions ) : ?>
 								<a href="<?php echo esc_url( $directions ); ?>"><?php echo esc_html( (string) $s['venue'] ); ?></a>
 							<?php else : ?>
 								<?php echo esc_html( (string) $s['venue'] ); ?>
 							<?php endif; ?>
+							<?php if ( '' !== $venue_url && '' !== $directions ) : ?>
+								<span aria-hidden="true"> · </span>
+								<a class="event-hub-single__directions" href="<?php echo esc_url( $directions ); ?>"><?php esc_html_e( 'Get directions', 'event-hub' ); ?></a>
+							<?php endif; ?>
+						</p>
+					<?php endif; ?>
+					<?php if ( '' !== (string) ( $s['organizer'] ?? '' ) && '' !== (string) ( $s['organizerUrl'] ?? '' ) ) : ?>
+						<p class="event-hub-single__organizer">
+							<?php esc_html_e( 'Organizer:', 'event-hub' ); ?>
+							<a href="<?php echo esc_url( (string) $s['organizerUrl'] ); ?>"><?php echo esc_html( (string) $s['organizer'] ); ?></a>
 						</p>
 					<?php endif; ?>
 					<?php if ( self::is_virtual( (int) $s['id'] ) ) : ?>
@@ -1689,6 +2151,20 @@ final class Render_Blocks {
 						<li>
 							<a href="<?php echo esc_url( add_query_arg( 'eh_category', rawurlencode( (string) $slug ), home_url( '/' ) ) ); ?>"><?php echo esc_html( (string) $terms[ $i ] ); ?></a>
 						</li>
+					<?php endforeach; ?>
+				</ul>
+			<?php endif; ?>
+			<?php
+			$tag_slugs = (array) ( $s['tags'] ?? array() );
+			$tag_names = (array) ( $s['tag_names'] ?? array() );
+			?>
+			<?php if ( array() !== $tag_slugs ) : ?>
+				<ul class="event-hub-single__tags event-hub-event-categories">
+					<?php foreach ( $tag_slugs as $i => $slug ) : ?>
+						<?php $tag_link = get_term_link( (string) $slug, 'eh_event_tag' ); ?>
+						<?php if ( is_string( $tag_link ) ) : ?>
+							<li><a href="<?php echo esc_url( $tag_link ); ?>">#<?php echo esc_html( (string) ( $tag_names[ $i ] ?? $slug ) ); ?></a></li>
+						<?php endif; ?>
 					<?php endforeach; ?>
 				</ul>
 			<?php endif; ?>
@@ -2111,15 +2587,31 @@ final class Render_Blocks {
 			),
 		);
 
+		$tax_query = array();
+
 		if ( array() !== $categories ) {
-			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- category filter is the feature.
-			$query_args['tax_query'] = array(
-				array(
-					'taxonomy' => 'eh_event_category',
-					'field'    => 'slug',
-					'terms'    => $categories,
-				),
+			$tax_query[] = array(
+				'taxonomy' => 'eh_event_category',
+				'field'    => 'slug',
+				'terms'    => $categories,
 			);
+		}
+
+		$tags = isset( $filters['tags'] ) && is_array( $filters['tags'] )
+			? array_values( array_filter( array_map( 'sanitize_title', $filters['tags'] ) ) )
+			: array();
+
+		if ( array() !== $tags ) {
+			$tax_query[] = array(
+				'taxonomy' => 'eh_event_tag',
+				'field'    => 'slug',
+				'terms'    => $tags,
+			);
+		}
+
+		if ( array() !== $tax_query ) {
+			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- taxonomy filter is the feature.
+			$query_args['tax_query'] = $tax_query;
 		}
 
 		$search = isset( $filters['search'] ) ? sanitize_text_field( (string) $filters['search'] ) : '';
@@ -2158,6 +2650,15 @@ final class Render_Blocks {
 					'compare' => 'LIKE',
 				);
 			}
+		}
+
+		$organizer_id = isset( $filters['organizer_id'] ) ? absint( $filters['organizer_id'] ) : 0;
+
+		if ( $organizer_id > 0 ) {
+			$query_args['meta_query'][] = array(
+				'key'   => 'eh_organizer_id',
+				'value' => (string) $organizer_id,
+			);
 		}
 
 		return $query_args;
@@ -2336,6 +2837,12 @@ final class Render_Blocks {
 			'You are registered.'                       => __( 'You are registered.', 'event-hub' ),
 			'You are on the waitlist.'                  => __( 'You are on the waitlist.', 'event-hub' ),
 			'This event is full — join the waitlist.'   => __( 'This event is full — join the waitlist.', 'event-hub' ),
+			/* translators: %d: number of remaining seats. */
+			'Only %d seat remains — reduce your party size or join the waitlist.' => __( 'Only %d seat remains — reduce your party size or join the waitlist.', 'event-hub' ),
+			/* translators: %d: number of remaining seats. */
+			'Only %d seats remain — reduce your party size or join the waitlist.' => __( 'Only %d seats remain — reduce your party size or join the waitlist.', 'event-hub' ),
+			'Not enough seats remain — reduce your party size or join the waitlist.' => __( 'Not enough seats remain — reduce your party size or join the waitlist.', 'event-hub' ),
+			'This RSVP form has expired — please reload the page and try again.' => __( 'This RSVP form has expired — please reload the page and try again.', 'event-hub' ),
 			'Too many attempts — try again in a few minutes.' => __( 'Too many attempts — try again in a few minutes.', 'event-hub' ),
 			'This event has already taken place.'       => __( 'This event has already taken place.', 'event-hub' ),
 			'Something went wrong — please try again.'  => __( 'Something went wrong — please try again.', 'event-hub' ),

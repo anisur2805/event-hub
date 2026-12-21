@@ -272,8 +272,9 @@ class Venue_Organizer_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Single-event render: the venue line becomes an anchor when a valid
-	 * directions URL exists and stays plain text otherwise.
+	 * Single-event render (UF-02 + §5B): linked venue links to its public
+	 * profile page (and adds a "Get directions" link when a directions URL
+	 * is set); unlinked free-text venues stay plain text.
 	 *
 	 * @return void
 	 */
@@ -282,20 +283,87 @@ class Venue_Organizer_Test extends WP_UnitTestCase {
 		$event_id = self::make_event( '2099-06-01 18:00:00' );
 		update_post_meta( $event_id, 'eh_venue_id', (string) $venue_id );
 
-		// No URL: plain text venue line.
+		// No directions URL: venue title links to its public venue profile.
 		$html = Render_Blocks::render_single_event( get_post( $event_id ) );
+		$line = $this->venue_line( $html );
 		$this->assertStringContainsString( 'event-hub-single__venue', $html );
-		$this->assertStringNotContainsString( '<a href', $this->venue_line( $html ) );
+		$this->assertStringContainsString( '<a href="' . esc_url( (string) get_permalink( $venue_id ) ) . '"', $line );
+		$this->assertStringNotContainsString( 'Get directions', $line );
 
-		// With URL: the venue line anchors to it.
+		// With directions URL: venue links to profile AND shows Get directions.
 		$url = 'https://maps.example.com/dir?destination=Linked+Hall';
 		update_post_meta( $venue_id, 'eh_venue_directions_url', $url );
 
 		$html = Render_Blocks::render_single_event( get_post( $event_id ) );
 		$line = $this->venue_line( $html );
 
-		$this->assertStringContainsString( '<a href="' . esc_url( $url ) . '"', $line );
-		$this->assertStringContainsString( 'Linked Hall</a>', $line );
+		$this->assertStringContainsString( '<a href="' . esc_url( (string) get_permalink( $venue_id ) ) . '">Linked Hall</a>', $line );
+		$this->assertStringContainsString( '<a class="event-hub-single__directions" href="' . esc_url( $url ) . '">Get directions</a>', $line );
+
+		// Free-text venue stays plain text.
+		$plain_event = self::make_event( '2099-06-02 18:00:00' );
+		update_post_meta( $plain_event, 'eh_venue', 'Plain Hall' );
+		$plain_line = $this->venue_line( Render_Blocks::render_single_event( get_post( $plain_event ) ) );
+		$this->assertStringNotContainsString( '<a href', $plain_line );
+	}
+
+	/**
+	 * UF-02: structured PostalAddress, GeoCoordinates, and entity URLs in
+	 * JSON-LD when populated on linked venue/organizer posts.
+	 *
+	 * @return void
+	 */
+	public function test_json_ld_structured_address_geo_and_urls(): void {
+		$venue_id = self::make_entity( 'eh_venue', 'Tech Center' );
+		update_post_meta( $venue_id, 'eh_venue_address', '123 Main St' );
+		update_post_meta( $venue_id, 'eh_venue_city', 'Dhaka' );
+		update_post_meta( $venue_id, 'eh_venue_postal_code', '1212' );
+		update_post_meta( $venue_id, 'eh_venue_country', 'BD' );
+		update_post_meta( $venue_id, 'eh_venue_lat', '23.8103' );
+		update_post_meta( $venue_id, 'eh_venue_lng', '90.4125' );
+
+		$org_id = self::make_entity( 'eh_organizer', 'WP Community' );
+
+		$event_id = self::make_event( '2099-07-01 10:00:00' );
+		update_post_meta( $event_id, 'eh_venue_id', (string) $venue_id );
+		update_post_meta( $event_id, 'eh_organizer_id', (string) $org_id );
+
+		$graph = ( new Structured_Data() )->graph( Render_Blocks::summary( $event_id ) );
+
+		$this->assertIsArray( $graph );
+		$this->assertSame( get_permalink( $venue_id ), $graph['location']['url'] );
+		$this->assertSame( 'PostalAddress', $graph['location']['address']['@type'] );
+		$this->assertSame( '123 Main St', $graph['location']['address']['streetAddress'] );
+		$this->assertSame( 'Dhaka', $graph['location']['address']['addressLocality'] );
+		$this->assertSame( '1212', $graph['location']['address']['postalCode'] );
+		$this->assertSame( 'BD', $graph['location']['address']['addressCountry'] );
+		$this->assertSame( 'GeoCoordinates', $graph['location']['geo']['@type'] );
+		$this->assertSame( 23.8103, $graph['location']['geo']['latitude'] );
+		$this->assertSame( 90.4125, $graph['location']['geo']['longitude'] );
+		$this->assertSame( get_permalink( $org_id ), $graph['organizer']['url'] );
+	}
+
+	/**
+	 * UF-02: eh_event_tag taxonomy is registered, serialized in summary, and
+	 * filterable through upcoming_query_args() and GET /event-hub/v1/events.
+	 *
+	 * @return void
+	 */
+	public function test_event_tags_summary_and_filter(): void {
+		$this->assertTrue( taxonomy_exists( 'eh_event_tag' ) );
+
+		$tagged = self::make_event( '2099-08-01 18:00:00' );
+		$plain  = self::make_event( '2099-08-02 18:00:00' );
+		wp_set_object_terms( $tagged, array( 'Workshop', 'Free' ), 'eh_event_tag' );
+
+		$summary = Render_Blocks::summary( $tagged );
+		$this->assertContains( 'workshop', $summary['tags'] );
+		$this->assertContains( 'Workshop', $summary['tag_names'] );
+
+		$filtered = Render_Blocks::upcoming_events( 10, array(), array( 'tags' => array( 'workshop' ) ) );
+		$ids      = array_column( $filtered, 'id' );
+		$this->assertContains( $tagged, $ids );
+		$this->assertNotContains( $plain, $ids );
 	}
 
 	/**

@@ -135,10 +135,49 @@ final class Structured_Data {
 				'name'  => $venue_id['title'],
 			);
 
-			$address = trim( (string) get_post_meta( $venue_id['id'], 'eh_venue_address', true ) );
+			$venue_url = get_permalink( $venue_id['id'] );
 
-			if ( '' !== $address ) {
-				$location['address'] = $address;
+			if ( is_string( $venue_url ) && '' !== $venue_url ) {
+				$location['url'] = $venue_url;
+			}
+
+			$parts          = Render_Blocks::venue_address_parts( $venue_id['id'] );
+			$has_structured = '' !== $parts['city'] || '' !== $parts['state'] || '' !== $parts['postal_code'] || '' !== $parts['country'];
+
+			if ( $has_structured ) {
+				$postal = array( '@type' => 'PostalAddress' );
+
+				if ( '' !== $parts['street'] ) {
+					$postal['streetAddress'] = $parts['street'];
+				}
+				if ( '' !== $parts['city'] ) {
+					$postal['addressLocality'] = $parts['city'];
+				}
+				if ( '' !== $parts['state'] ) {
+					$postal['addressRegion'] = $parts['state'];
+				}
+				if ( '' !== $parts['postal_code'] ) {
+					$postal['postalCode'] = $parts['postal_code'];
+				}
+				if ( '' !== $parts['country'] ) {
+					$postal['addressCountry'] = $parts['country'];
+				}
+
+				$location['address'] = $postal;
+			} elseif ( '' !== $parts['street'] ) {
+				// Legacy address-only venues keep the compact string shape.
+				$location['address'] = $parts['street'];
+			}
+
+			$lat = trim( (string) get_post_meta( $venue_id['id'], 'eh_venue_lat', true ) );
+			$lng = trim( (string) get_post_meta( $venue_id['id'], 'eh_venue_lng', true ) );
+
+			if ( Render_Blocks::is_valid_lat( $lat ) && Render_Blocks::is_valid_lng( $lng ) ) {
+				$location['geo'] = array(
+					'@type'     => 'GeoCoordinates',
+					'latitude'  => (float) $lat,
+					'longitude' => (float) $lng,
+				);
 			}
 
 			$event['location'] = $location;
@@ -153,16 +192,23 @@ final class Structured_Data {
 			}
 		}
 
-		// Organizer (5.1): emitted only when an organizer entity is linked —
-		// never fabricated from the legacy string (DECISIONS #36 honesty rule:
-		// Person vs Organization cannot be inferred from free text).
+		// Organizer (5.1, UF-02): emitted only when an organizer entity is
+		// linked — never fabricated from the legacy string (DECISIONS #36).
 		$organizer = Render_Blocks::linked_entity( (int) $s['id'], 'eh_organizer_id', 'eh_organizer' );
 
 		if ( 0 !== $organizer['id'] ) {
-			$event['organizer'] = array(
+			$org = array(
 				'@type' => 'Organization',
 				'name'  => $organizer['title'],
 			);
+
+			$org_url = get_permalink( $organizer['id'] );
+
+			if ( is_string( $org_url ) && '' !== $org_url ) {
+				$org['url'] = $org_url;
+			}
+
+			$event['organizer'] = $org;
 		}
 
 		// Status (5.3): the meta maps to the schema.org eventStatus family.

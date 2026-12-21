@@ -337,4 +337,142 @@ class Calendar_Block_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'event-hub-calendar__empty', $html );
 		$this->assertStringContainsString( 'No events this month', $html );
 	}
+
+	/**
+	 * UF-03: multi-day cross-month event appears in every month it overlaps,
+	 * carries span classes on month cells, and counts once in the footer.
+	 *
+	 * @return void
+	 */
+	public function test_multiday_event_spans_across_months(): void {
+		$event_id = self::factory()->post->create(
+			array(
+				'post_type'   => 'eh_event',
+				'post_title'  => 'New Year Festival',
+				'post_status' => 'publish',
+			)
+		);
+		update_post_meta( $event_id, 'eh_start', '2026-12-30 18:00:00' );
+		update_post_meta( $event_id, 'eh_end', '2027-01-02 22:00:00' );
+
+		$dec = Render_Blocks::render_calendar_block( array( 'initialMonth' => '2026-12' ) );
+		$this->assertStringContainsString( 'New Year Festival', $dec );
+		$this->assertStringContainsString( 'event-hub-calendar__event--span-start', $dec );
+		$this->assertStringContainsString( 'event-hub-calendar__event--span-mid', $dec );
+		$this->assertStringContainsString( '1 event this month', $dec );
+
+		$jan = Render_Blocks::render_calendar_block( array( 'initialMonth' => '2027-01' ) );
+		$this->assertStringContainsString( 'New Year Festival', $jan );
+		$this->assertStringContainsString( 'event-hub-calendar__event--span-mid', $jan );
+		$this->assertStringContainsString( 'event-hub-calendar__event--span-end', $jan );
+		$this->assertStringContainsString( '1 event this month', $jan );
+	}
+
+	/**
+	 * UF-03: week view renders 7 columns and spans multi-day events.
+	 *
+	 * @return void
+	 */
+	public function test_week_view_renders_seven_days_and_spans(): void {
+		$event_id = self::factory()->post->create(
+			array(
+				'post_type'   => 'eh_event',
+				'post_title'  => 'Week Retreat',
+				'post_status' => 'publish',
+			)
+		);
+		update_post_meta( $event_id, 'eh_start', '2026-12-29 09:00:00' );
+		update_post_meta( $event_id, 'eh_end', '2026-12-31 17:00:00' );
+
+		$_GET['eh_view'] = 'week';
+		$_GET['eh_date'] = '2026-12-30';
+
+		$html = Render_Blocks::render_calendar_block( array() );
+
+		unset( $_GET['eh_view'], $_GET['eh_date'] );
+
+		$this->assertStringContainsString( 'event-hub-event-calendar--view-week', $html );
+		$this->assertStringContainsString( 'event-hub-calendar__week', $html );
+		$this->assertStringContainsString( 'Week Retreat', $html );
+		$this->assertSame( 3, substr_count( $html, 'Week Retreat' ), 'spans Tue-Thu (3 days)' );
+		$this->assertStringContainsString( '1 event this week', $html );
+	}
+
+	/**
+	 * UF-03: day view renders overlapping events via render_row() and shows
+	 * an empty message on quiet days.
+	 *
+	 * @return void
+	 */
+	public function test_day_view_renders_overlapping_event_and_empty_state(): void {
+		$event_id = self::factory()->post->create(
+			array(
+				'post_type'   => 'eh_event',
+				'post_title'  => 'Multi-Day Summit',
+				'post_status' => 'publish',
+			)
+		);
+		update_post_meta( $event_id, 'eh_start', '2027-01-01 09:00:00' );
+		update_post_meta( $event_id, 'eh_end', '2027-01-03 18:00:00' );
+
+		$_GET['eh_view'] = 'day';
+		$_GET['eh_date'] = '2027-01-02';
+		$busy            = Render_Blocks::render_calendar_block( array() );
+
+		$this->assertStringContainsString( 'event-hub-event-calendar--view-day', $busy );
+		$this->assertStringContainsString( 'event-hub-row', $busy );
+		$this->assertStringContainsString( 'Multi-Day Summit', $busy );
+		$this->assertStringContainsString( '1 event on this day', $busy );
+
+		$_GET['eh_date'] = '2027-01-05';
+		$empty           = Render_Blocks::render_calendar_block( array() );
+
+		unset( $_GET['eh_view'], $_GET['eh_date'] );
+
+		$this->assertStringContainsString( 'No events scheduled for this day.', $empty );
+	}
+
+	/**
+	 * UF-03: missing eh_end degrades to single-day placement without leaking
+	 * into subsequent months.
+	 *
+	 * @return void
+	 */
+	public function test_missing_end_date_stays_single_day(): void {
+		$event_id = self::factory()->post->create(
+			array(
+				'post_type'   => 'eh_event',
+				'post_title'  => 'Start Only Event',
+				'post_status' => 'publish',
+			)
+		);
+		update_post_meta( $event_id, 'eh_start', '2027-03-31 19:00:00' );
+		delete_post_meta( $event_id, 'eh_end' );
+
+		$mar = Render_Blocks::calendar_month_events( array( 'year' => 2027, 'month' => 3 ) );
+		$apr = Render_Blocks::calendar_month_events( array( 'year' => 2027, 'month' => 4 ) );
+
+		$this->assertContains( $event_id, array_column( $mar, 'id' ) );
+		$this->assertNotContains( $event_id, array_column( $apr, 'id' ) );
+	}
+
+	/**
+	 * UF-03: event_hub_calendar_max_events filter caps window results.
+	 *
+	 * @return void
+	 */
+	public function test_calendar_max_events_filter_caps_results(): void {
+		$this->make_event_at( '2027-05-01 10:00:00', 'Cap A' );
+		$this->make_event_at( '2027-05-02 10:00:00', 'Cap B' );
+		$this->make_event_at( '2027-05-03 10:00:00', 'Cap C' );
+
+		$cb = static fn (): int => 2;
+		add_filter( 'event_hub_calendar_max_events', $cb );
+
+		$events = Render_Blocks::calendar_month_events( array( 'year' => 2027, 'month' => 5 ) );
+
+		remove_filter( 'event_hub_calendar_max_events', $cb );
+
+		$this->assertCount( 2, $events );
+	}
 }

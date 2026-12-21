@@ -695,11 +695,13 @@ final class Series_Engine {
 			update_post_meta( $child_id, $key, $value );
 		}
 
-		// Terms: copy the seed's categories so lists/filters see occurrences.
-		$term_ids = wp_get_object_terms( $seed_id, 'eh_event_category', array( 'fields' => 'ids' ) );
+		// Terms: copy the seed's categories and tags so lists/filters see occurrences.
+		foreach ( array( 'eh_event_category', 'eh_event_tag' ) as $taxonomy ) {
+			$term_ids = wp_get_object_terms( $seed_id, $taxonomy, array( 'fields' => 'ids' ) );
 
-		if ( is_array( $term_ids ) && array() !== $term_ids ) {
-			wp_set_object_terms( $child_id, array_map( 'intval', $term_ids ), 'eh_event_category' );
+			if ( is_array( $term_ids ) && array() !== $term_ids ) {
+				wp_set_object_terms( $child_id, array_map( 'intval', $term_ids ), $taxonomy );
+			}
 		}
 
 		// Featured image rides along (calendar/list cards may show it).

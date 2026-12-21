@@ -157,6 +157,11 @@ final class Rest_Controller {
 						'type'              => 'string',
 						'sanitize_callback' => static fn ( $value ): string => (string) sanitize_text_field( (string) $value ),
 					),
+					'tags'       => array(
+						'required'          => false,
+						'type'              => 'string',
+						'sanitize_callback' => static fn ( $value ): string => (string) sanitize_text_field( (string) $value ),
+					),
 					'search'     => array(
 						'required'          => false,
 						'type'              => 'string',
@@ -834,6 +839,12 @@ final class Rest_Controller {
 			$categories = array_filter( array_map( 'sanitize_title', explode( ',', $params['categories'] ) ) );
 		}
 
+		$tags = array();
+
+		if ( isset( $params['tags'] ) && is_string( $params['tags'] ) && '' !== $params['tags'] ) {
+			$tags = array_filter( array_map( 'sanitize_title', explode( ',', $params['tags'] ) ) );
+		}
+
 		// Shared builder with Render_Blocks::upcoming_events() (5.5): the
 		// block and the API must agree on what "upcoming" and every filter
 		// mean — these paths drifted once before (stage-4 BUG 1). Sanitizing
@@ -842,6 +853,7 @@ final class Rest_Controller {
 			'search' => isset( $params['search'] ) ? (string) $params['search'] : '',
 			'month'  => isset( $params['month'] ) ? (string) $params['month'] : '',
 			'venue'  => isset( $params['venue'] ) ? (string) $params['venue'] : '',
+			'tags'   => $tags,
 		);
 
 		$query_args = Render_Blocks::upcoming_query_args( $per_page, $categories, $filters );
@@ -1452,10 +1464,15 @@ final class Rest_Controller {
 			'start'         => (string) $summary['start'],
 			'end'           => (string) $summary['end'],
 			'venue'         => (string) $summary['venue'],
+			'venueUrl'      => (string) ( $summary['venueUrl'] ?? '' ),
+			'organizer'     => (string) ( $summary['organizer'] ?? '' ),
+			'organizerUrl'  => (string) ( $summary['organizerUrl'] ?? '' ),
 			'capacity'      => $summary['capacity'],
 			'counts'        => $summary['counts'],
 			'categories'    => $summary['categories'],
 			'categoryNames' => (array) $summary['category_names'],
+			'tags'          => (array) ( $summary['tags'] ?? array() ),
+			'tagNames'      => (array) ( $summary['tag_names'] ?? array() ),
 			'rsvpOpen'      => (bool) $summary['rsvpOpen'],
 			'status'        => (string) $summary['status'],
 			// 5.6: the FACT that joining happens online is public (cards can

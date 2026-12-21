@@ -66,16 +66,18 @@ class Uninstall_Test extends WP_UnitTestCase {
 
 		wp_set_object_terms( $event, 'Concerts', 'eh_event_category' );
 		wp_set_object_terms( $festival_event, 'Festivals', 'eh_event_category' );
+		wp_set_object_terms( $event, 'Live', 'eh_event_tag' );
 
 		Plugin::instance()->repository()->create( 'Uninstall Probe', 'uninstall-probe@example.org', 'going', $event );
 
-		foreach ( array( 'eh_start', 'eh_end', 'eh_capacity', 'eh_status', 'eh_status_generation' ) as $meta_key ) {
+		foreach ( array( 'eh_start', 'eh_end', 'eh_capacity', 'eh_status', 'eh_status_generation', 'eh_venue_city', 'eh_venue_lat', 'eh_venue_directions_url' ) as $meta_key ) {
 			update_post_meta( $event, $meta_key, '1' );
 		}
 
-		update_option( 'event_hub_db_version', '1.6.0' );
+		update_option( 'event_hub_db_version', '1.7.0' );
 		update_option( 'event_hub_confirmations', '1' );
 		update_option( 'event_hub_notifications', '1' );
+		update_option( 'event_hub_rewrite_version', '2' );
 
 		wp_schedule_event( time() + 100, 'hourly', Migrations::CRON_HOOK );
 		wp_schedule_event( time() + 100, 'hourly', Series_Engine::CRON_HOOK );
@@ -132,6 +134,7 @@ class Uninstall_Test extends WP_UnitTestCase {
 		$this->assertFalse( get_option( 'event_hub_db_version', false ) );
 		$this->assertFalse( get_option( 'event_hub_confirmations', false ) );
 		$this->assertFalse( get_option( 'event_hub_notifications', false ) );
+		$this->assertFalse( get_option( 'event_hub_rewrite_version', false ) );
 
 		// All plugin posts deleted.
 		$this->assertSame(
@@ -155,13 +158,17 @@ class Uninstall_Test extends WP_UnitTestCase {
 				'eh_rsvp_open_hours', 'eh_rsvp_close_hours', 'eh_series_freq',
 				'eh_series_interval', 'eh_series_byweekday', 'eh_series_until',
 				'eh_venue_id', 'eh_organizer_id', 'eh_venue_address',
+				'eh_venue_directions_url', 'eh_venue_city', 'eh_venue_state',
+				'eh_venue_postal_code', 'eh_venue_country', 'eh_venue_lat',
+				'eh_venue_lng', 'eh_venue_phone', 'eh_venue_website',
+				'eh_timezone', 'eh_external_url', '_eh_online_url',
 				'eh_reminder_hours', 'eh_status', 'eh_status_generation' )"
 		);
 		$this->assertSame( 0, $remaining_meta );
 
-		// Category terms removed (the §4 audit gap: wp_delete_post detaches
-		// terms but leaves the term rows).
+		// Category and tag terms removed.
 		$this->assertSame( 0, (int) wp_count_terms( array( 'taxonomy' => 'eh_event_category', 'hide_empty' => false ) ) );
+		$this->assertSame( 0, (int) wp_count_terms( array( 'taxonomy' => 'eh_event_tag', 'hide_empty' => false ) ) );
 
 		// All three cron schedules cleared (the §4 audit gap: the migration
 		// tick was never cleared before).

@@ -194,12 +194,14 @@ final class Event_Duplicator {
 			update_post_meta( $new_id, $key, (string) get_post_meta( $source_id, $key, true ) );
 		}
 
-		// Terms: the copy lands in the source's categories so filtered lists
-		// and the next publish behave like the source.
-		$term_ids = wp_get_object_terms( $source_id, 'eh_event_category', array( 'fields' => 'ids' ) );
+		// Terms: the copy lands in the source's categories and tags so
+		// filtered lists and the next publish behave like the source.
+		foreach ( array( 'eh_event_category', 'eh_event_tag' ) as $taxonomy ) {
+			$term_ids = wp_get_object_terms( $source_id, $taxonomy, array( 'fields' => 'ids' ) );
 
-		if ( is_array( $term_ids ) && array() !== $term_ids ) {
-			wp_set_object_terms( $new_id, array_map( 'intval', $term_ids ), 'eh_event_category' );
+			if ( is_array( $term_ids ) && array() !== $term_ids ) {
+				wp_set_object_terms( $new_id, array_map( 'intval', $term_ids ), $taxonomy );
+			}
 		}
 
 		// Featured image rides along (calendar/list cards may show it).

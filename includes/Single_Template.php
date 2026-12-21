@@ -44,10 +44,13 @@ final class Single_Template {
 	 * @return string
 	 */
 	public function maybe_render( string $template ): string {
-		$is_single  = is_singular( 'eh_event' );
-		$is_archive = ( is_post_type_archive( 'eh_event' ) || is_tax( 'eh_event_category' ) );
+		$is_single_event     = is_singular( 'eh_event' );
+		$is_single_venue     = is_singular( 'eh_venue' );
+		$is_single_organizer = is_singular( 'eh_organizer' );
+		$is_event_archive    = is_post_type_archive( 'eh_event' ) || is_tax( 'eh_event_category' ) || is_tax( 'eh_event_tag' );
+		$is_entity_archive   = is_post_type_archive( 'eh_venue' ) || is_post_type_archive( 'eh_organizer' );
 
-		if ( ! $is_single && ! $is_archive ) {
+		if ( ! $is_single_event && ! $is_single_venue && ! $is_single_organizer && ! $is_event_archive && ! $is_entity_archive ) {
 			return $template;
 		}
 
@@ -57,8 +60,20 @@ final class Single_Template {
 
 		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue' ) );
 
-		if ( $is_single ) {
+		if ( $is_single_event ) {
 			return EVENT_HUB_DIR . 'includes/templates/single-eh_event.php';
+		}
+
+		if ( $is_single_venue ) {
+			return EVENT_HUB_DIR . 'includes/templates/single-eh_venue.php';
+		}
+
+		if ( $is_single_organizer ) {
+			return EVENT_HUB_DIR . 'includes/templates/single-eh_organizer.php';
+		}
+
+		if ( $is_entity_archive ) {
+			return EVENT_HUB_DIR . 'includes/templates/archive-eh_entity.php';
 		}
 
 		return EVENT_HUB_DIR . 'includes/templates/archive-eh_event.php';

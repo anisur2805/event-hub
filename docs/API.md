@@ -23,7 +23,7 @@ Request `application/json` (or form-encoded):
 | name | string | 1..100 chars after trim, else `400` `eh_invalid_name` |
 | email | string | `sanitize_email()` result must be valid, else `400` `eh_invalid_email` |
 | status | string | optional; `going` (default) or `waitlist`, else `400` `eh_invalid_status` |
-| guests | integer | optional (default 1); seats this row reserves, clamped into 1..10 (ROADMAP 2.3, `Rsvp_Repository::MAX_GUESTS`). Capacity counts SEATS — a party larger than the remaining seats books `going` only while booked seats < capacity, else it lands on the waitlist path the same as any full event |
+| guests | integer | optional (default 1); seats this row reserves, clamped into 1..10 (ROADMAP 2.3, `Rsvp_Repository::MAX_GUESTS`). Capacity counts SEATS strictly (`SUM(guests) + requested <= capacity`, UF-01) — if `0 < remaining < requested`, returns `409 eh_insufficient_seats`; when `remaining === 0`, returns `409 eh_capacity_full`. Waitlist rows bypass capacity |
 | phone | string | optional (default ''); attendee phone, `sanitize_text_field()`, no pattern gate (formats too varied — `Rsvp_Repository::MAX_PHONE` (32) is the gate; past it `400` `eh_invalid_phone`). Never echoed in the 201 body (PII rule); visible to organizers in the admin list and CSV |
 | note | string | optional (default ''); a note for the organizer, `sanitize_textarea_field()` (newlines kept); past `Rsvp_Repository::MAX_NOTE` (500) `400` `eh_invalid_note`. Same visibility rule as phone |
 | formToken | string | **required.** `{timestamp}.{hmac}` token rendered into the RSVP form (`event_hub_form_ts` hidden input, HMAC-signed with the nonce salt, bound to the event). Must be `3s..24h` old at submit, else `400` `eh_form_token` |
@@ -47,7 +47,8 @@ Error codes:
 | `eh_rsvp_closed` | 409 | inside the close window (ROADMAP 2.4: `eh_rsvp_close_hours` hours before `eh_start`; 0 = at start) — gates going AND waitlist |
 | `eh_rsvp_not_open` | 409 | before the open window (`eh_rsvp_open_hours` hours before `eh_start`; 0 = at start). Missing/unparseable `eh_start` or cutoff meta keeps the window open (never blocks on missing data) |
 | `eh_duplicate` | 409 | same email already RSVP'd to this event |
-| `eh_capacity_full` | 409 | going-capacity exhausted; body includes `counts` |
+| `eh_capacity_full` | 409 | going-capacity exhausted (`remaining: 0`); `data` includes `status`, `counts`, `remaining` |
+| `eh_insufficient_seats` | 409 | partial seats remain (`0 < remaining < requested`); `data` includes `status`, `counts`, `remaining`, `requested` |
 | `eh_honeypot` | 400 | honeypot field non-empty (bot classifier; message is deliberately generic) |
 | `eh_form_token` | 400 | token missing/forged/wrong-event/too-fast (<3s)/stale (>24h) — one code for every failure mode (no oracle) |
 | `eh_rate_limited` | 429 | > 10 RSVP POSTs / 10 min / IP (transient) |
@@ -56,12 +57,12 @@ Retry-After: 600 header on 429.
 
 ### GET `/event-hub/v1/events` — public event list
 
-Query: `categories` (comma-separated slugs), `perPage` 1..50 (default 10).
+Query: `categories` (comma-separated slugs), `tags` (comma-separated `eh_event_tag` slugs), `search`, `month` (`YYYY-MM`), `venue` (linked ID or free-text), `perPage` 1..50 (default 10).
 
 Response `200`: array of published, upcoming events (end >= now... see below), each:
 
 ```json
-{ "id": 55, "title": "Launch", "excerpt": "…", "start": "ISO8601", "end": "ISO8601", "venue": "Main Hall", "capacity": 100, "counts": { "going": 41, "waitlist": 3 }, "categories": ["meetup"], "rsvpOpen": true }
+{ "id": 55, "title": "Launch", "permalink": "…", "excerpt": "…", "start": "ISO8601", "end": "ISO8601", "venue": "Main Hall", "venueUrl": "…", "organizer": "WP Community", "organizerUrl": "…", "capacity": 100, "counts": { "going": 41, "waitlist": 3 }, "categories": ["meetup"], "categoryNames": ["Meetup"], "tags": ["workshop"], "tagNames": ["Workshop"], "rsvpOpen": true, "status": "", "virtual": false }
 ```
 
 `rsvpOpen` = published AND end in future AND (capacity null or going count < capacity) AND RSVP window open (ROADMAP 2.4: not before `eh_rsvp_open_hours` and not at/after `eh_rsvp_close_hours` before start, when those meta are set). The list payload reflects cutoff state but does not expose the raw hours meta — read it from post meta if needed. Emails never serialized. Sorting: start ASC. Events whose end has passed are excluded.

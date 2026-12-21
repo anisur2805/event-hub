@@ -26,6 +26,12 @@ interface RestFailure {
 	code?: string;
 	message?: string;
 	counts?: { going: number; waitlist: number };
+	data?: {
+		status?: number;
+		counts?: { going: number; waitlist: number };
+		remaining?: number;
+		requested?: number;
+	};
 }
 
 /**
@@ -264,14 +270,36 @@ function* rsvp(
 		}
 
 		const failure = body as RestFailure;
-		if ( failure.counts ) {
-			ctx.counts = failure.counts;
+		const counts = failure.data?.counts ?? failure.counts;
+		if ( counts ) {
+			ctx.counts = counts;
 			syncCountText( ctx );
+			if ( null !== ctx.capacity ) {
+				ctx.full = counts.going >= ctx.capacity;
+			}
 		}
 		switch ( failure.code ) {
 			case 'eh_capacity_full':
 				ctx.feedback = __( 'This event is full — join the waitlist.' );
 				break;
+			case 'eh_insufficient_seats': {
+				const remaining = failure.data?.remaining;
+				ctx.feedback =
+					typeof remaining === 'number' && remaining > 0
+						? sprintf(
+								/* translators: %d: number of remaining seats. */
+								_n(
+									'Only %d seat remains — reduce your party size or join the waitlist.',
+									'Only %d seats remain — reduce your party size or join the waitlist.',
+									remaining
+								),
+								remaining
+							)
+						: __(
+								'Not enough seats remain — reduce your party size or join the waitlist.'
+							);
+				break;
+			}
 			case 'eh_duplicate':
 				ctx.mine = 'going';
 				ctx.feedback = __( "You're already registered." );

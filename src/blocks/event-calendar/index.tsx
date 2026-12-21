@@ -18,7 +18,7 @@ import metadata from './block.json';
 /** Block attributes per block.json. */
 type Attributes = {
 	initialMonth: string;
-	view: 'grid' | 'list';
+	view: 'grid' | 'list' | 'week' | 'day';
 };
 
 type EditProps = {
@@ -59,15 +59,32 @@ function Edit( { attributes, setAttributes }: EditProps ): ReactElement {
 					<SelectControl
 						label={ __( 'View', 'event-hub' ) }
 						value={ attributes.view ?? 'grid' }
-						onChange={ ( value ) =>
-							setAttributes( {
-								view: 'list' === value ? 'list' : 'grid',
-							} )
-						}
+						onChange={ ( value ) => {
+							const allowed = [
+								'grid',
+								'list',
+								'week',
+								'day',
+							] as const;
+							const next = allowed.includes(
+								value as Attributes[ 'view' ]
+							)
+								? ( value as Attributes[ 'view' ] )
+								: 'grid';
+							setAttributes( { view: next } );
+						} }
 						options={ [
 							{
 								value: 'grid',
 								label: __( 'Month grid', 'event-hub' ),
+							},
+							{
+								value: 'week',
+								label: __( 'Week', 'event-hub' ),
+							},
+							{
+								value: 'day',
+								label: __( 'Day', 'event-hub' ),
 							},
 							{
 								value: 'list',
@@ -75,7 +92,7 @@ function Edit( { attributes, setAttributes }: EditProps ): ReactElement {
 							},
 						] }
 						help={ __(
-							'Grid shows a month calendar; list shows the month’s events as compact rows with the same month navigation.',
+							'Choose month grid, week, day, or compact list as the initial view.',
 							'event-hub'
 						) }
 					/>

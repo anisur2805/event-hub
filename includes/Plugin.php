@@ -106,6 +106,7 @@ final class Plugin {
 	public function boot(): void {
 		add_action( 'init', array( $this, 'register_post_types' ) );
 		add_action( 'init', array( $this, 'register_meta' ), 20 );
+		add_action( 'init', array( $this, 'maybe_flush_rewrites' ), 30 );
 		add_action( 'init', array( $this, 'register_blocks' ) );
 		add_action( 'init', array( $this, 'register_patterns' ) );
 		add_action( 'init', array( $this, 'load_textdomain' ) );
@@ -150,6 +151,9 @@ final class Plugin {
 
 		$duplicator = new Event_Duplicator();
 		$duplicator->boot();
+
+		$shortcodes = new Shortcodes();
+		$shortcodes->boot();
 
 		// Copy-success notice (ROADMAP §5B): the duplicator redirects back
 		// to the Events list with eh_copied=<id>; this renders the one-shot
@@ -398,12 +402,33 @@ final class Plugin {
 			)
 		);
 
+		register_taxonomy(
+			'eh_event_tag',
+			'eh_event',
+			array(
+				'labels'            => array(
+					'name'          => __( 'Event Tags', 'event-hub' ),
+					'singular_name' => __( 'Event Tag', 'event-hub' ),
+					'search_items'  => __( 'Search Event Tags', 'event-hub' ),
+					'all_items'     => __( 'All Event Tags', 'event-hub' ),
+					'edit_item'     => __( 'Edit Event Tag', 'event-hub' ),
+					'add_new_item'  => __( 'Add New Event Tag', 'event-hub' ),
+				),
+				'public'            => true,
+				'show_in_rest'      => true,
+				'hierarchical'      => false,
+				'show_admin_column' => true,
+				'rewrite'           => array(
+					'slug'       => 'event-tag',
+					'with_front' => false,
+				),
+			)
+		);
+
 		/*
-		 * Venue + Organizer entities (ROADMAP 5.1): reusable, editor-managed,
-		 * events link one of each via eh_venue_id / eh_organizer_id meta.
-		 * public ⇒ REST headless reads work; publicly_queryable ⇒ false means
-		 * NO front-end routes (and no permalinks — JSON-LD therefore never
-		 * fabricates entity URLs). No rewrites ⇒ no flush needed.
+		 * Venue + Organizer entities (ROADMAP 5.1, upgraded in UF-02):
+		 * reusable, editor-managed, with public archive/profile pages listing
+		 * upcoming events at that venue or by that organizer.
 		 */
 		register_post_type(
 			'eh_venue',
@@ -419,7 +444,12 @@ final class Plugin {
 					'menu_name'     => __( 'Venues', 'event-hub' ),
 				),
 				'public'             => true,
-				'publicly_queryable' => false,
+				'publicly_queryable' => true,
+				'has_archive'        => true,
+				'rewrite'            => array(
+					'slug'       => 'venues',
+					'with_front' => false,
+				),
 				'show_in_rest'       => true,
 				'rest_base'          => 'venues',
 				'show_ui'            => true,
@@ -444,7 +474,12 @@ final class Plugin {
 					'menu_name'     => __( 'Organizers', 'event-hub' ),
 				),
 				'public'             => true,
-				'publicly_queryable' => false,
+				'publicly_queryable' => true,
+				'has_archive'        => true,
+				'rewrite'            => array(
+					'slug'       => 'organizers',
+					'with_front' => false,
+				),
 				'show_in_rest'       => true,
 				'rest_base'          => 'organizers',
 				'show_ui'            => true,
@@ -559,6 +594,73 @@ final class Plugin {
 				'show_in_rest'  => array(
 					'schema' => array(
 						'type'    => 'string',
+						'default' => '',
+					),
+				),
+			)
+		);
+
+		/*
+		 * Structured venue address, coordinates & contact meta (UF-02).
+		 */
+		$venue_text_keys = array(
+			'eh_venue_city'        => __( 'City of the venue.', 'event-hub' ),
+			'eh_venue_state'       => __( 'State or region of the venue.', 'event-hub' ),
+			'eh_venue_postal_code' => __( 'Postal code of the venue.', 'event-hub' ),
+			'eh_venue_country'     => __( 'Country of the venue.', 'event-hub' ),
+			'eh_venue_phone'       => __( 'Public contact phone number for the venue.', 'event-hub' ),
+			'eh_venue_website'     => __( 'Public website URL for the venue.', 'event-hub' ),
+		);
+
+		foreach ( $venue_text_keys as $venue_key => $venue_desc ) {
+			register_post_meta(
+				'eh_venue',
+				$venue_key,
+				array(
+					'type'          => 'string',
+					'single'        => true,
+					'description'   => $venue_desc,
+					'auth_callback' => static fn ( bool $allowed, string $meta_key, int $post_id ): bool => current_user_can( 'edit_post', $post_id ),
+					'show_in_rest'  => array(
+						'schema' => array(
+							'type'    => 'string',
+							'default' => '',
+						),
+					),
+				)
+			);
+		}
+
+		register_post_meta(
+			'eh_venue',
+			'eh_venue_lat',
+			array(
+				'type'          => 'string',
+				'single'        => true,
+				'description'   => __( 'Venue latitude (-90..90). Empty = unset. (UF-02)', 'event-hub' ),
+				'auth_callback' => static fn ( bool $allowed, string $meta_key, int $post_id ): bool => current_user_can( 'edit_post', $post_id ),
+				'show_in_rest'  => array(
+					'schema' => array(
+						'type'    => 'string',
+						'pattern' => '^$|^-?([0-8]?[0-9](\.[0-9]+)?|90(\.0+)?)\z',
+						'default' => '',
+					),
+				),
+			)
+		);
+
+		register_post_meta(
+			'eh_venue',
+			'eh_venue_lng',
+			array(
+				'type'          => 'string',
+				'single'        => true,
+				'description'   => __( 'Venue longitude (-180..180). Empty = unset. (UF-02)', 'event-hub' ),
+				'auth_callback' => static fn ( bool $allowed, string $meta_key, int $post_id ): bool => current_user_can( 'edit_post', $post_id ),
+				'show_in_rest'  => array(
+					'schema' => array(
+						'type'    => 'string',
+						'pattern' => '^$|^-?((1[0-7][0-9]|[0-9]?[0-9])(\.[0-9]+)?|180(\.0+)?)\z',
 						'default' => '',
 					),
 				),
@@ -911,6 +1013,23 @@ final class Plugin {
 			false,
 			dirname( plugin_basename( EVENT_HUB_FILE ) ) . '/languages'
 		);
+	}
+
+	/**
+	 * Flushes rewrite rules once when CPT/taxonomy routes advance (UF-02
+	 * added /venues/, /organizers/, and /event-tag/).
+	 *
+	 * @return void
+	 */
+	public function maybe_flush_rewrites(): void {
+		$target = '2';
+
+		if ( (string) get_option( 'event_hub_rewrite_version', '' ) === $target ) {
+			return;
+		}
+
+		flush_rewrite_rules( false );
+		update_option( 'event_hub_rewrite_version', $target, true );
 	}
 
 	/**

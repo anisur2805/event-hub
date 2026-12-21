@@ -95,7 +95,7 @@ WHERE %s = 'waitlist'
                      WHERE m.post_id = %d AND m.meta_key = 'eh_capacity'
                        AND m.meta_value REGEXP '^[0-9]+$'), 999999999 ) )
 ```
-Waitlist rows bypass capacity. Missing/empty capacity meta ⇒ unlimited. The predicate counts booked SEATS (`SUM(guests)`), not rows, and deliberately does not include the new row's own guests (the front end steers oversized parties to the waitlist). Duplicate email ⇒ unique-key error 1062 ⇒ `409 eh_duplicate`; an insert that matches no row ⇒ `409 eh_capacity_full`.
+Waitlist rows bypass capacity. Missing/empty capacity meta ⇒ unlimited. The predicate counts booked SEATS (`SUM(guests)`) plus the new row's own `guests` (`<= capacity`, UF-01 / DECISIONS #71). Duplicate email ⇒ unique-key error 1062 ⇒ `409 eh_duplicate`; partial room (`0 < remaining < requested`) ⇒ `409 eh_insufficient_seats`; full (`remaining === 0`) ⇒ `409 eh_capacity_full`.
 3. `SELECT RELEASE_LOCK(...)` in `finally`.
 
 ### Render_Blocks (includes/Render_Blocks.php) public API — used by render.php files

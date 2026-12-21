@@ -191,12 +191,8 @@ final class Rsvp_Repository {
 		 * bypass capacity. Missing/empty capacity meta => unlimited. The
 		 * subquery on postmeta re-checks capacity inside the statement and
 		 * never returns NULL (SUM over zero rows is NULL → COALESCE to 0), so
-		 * `going` rows insert only while the booked SEATS (SUM(guests), DB
-		 * 1.4.0; every legacy row carries guests = 1) stay strictly below
-		 * capacity. The row's own guests value is deliberately NOT part of
-		 * the predicate: admitting a party of 4 into 2 free seats would
-		 * overbook on arrival; the seat check admits the ROW, and the front
-		 * end steers oversized parties to the waitlist (rsvpGoing).
+		 * `going` rows insert only when booked SEATS + this row's guests stay
+		 * within capacity (UF-01, superseding DECISIONS #41's overbook tradeoff).
 		 */
 		// The manage-token hash is server-generated (random_bytes), not user
 		// input; it rides the same prepared statement as the row values.
@@ -209,8 +205,8 @@ final class Rsvp_Repository {
 		$insert_query = 'INSERT INTO ' . $table . " (event_id, name, email, status, guests, created_at, manage_token, phone, attendee_note)
 			SELECT %d, %s, %s, %s, %d, %s, %s, NULLIF( %s, '' ), NULLIF( %s, '' ) FROM DUAL
 			WHERE %s = 'waitlist'
-			   OR ( (SELECT COALESCE( SUM( guests ), 0 ) FROM " . $table . " WHERE event_id = %d AND status = 'going')
-			        < COALESCE( (SELECT CAST(m.meta_value AS UNSIGNED) FROM {$wpdb->postmeta} m
+			   OR ( (SELECT COALESCE( SUM( guests ), 0 ) FROM " . $table . " WHERE event_id = %d AND status = 'going') + %d
+			        <= COALESCE( (SELECT CAST(m.meta_value AS UNSIGNED) FROM {$wpdb->postmeta} m
 			                     WHERE m.post_id = %d AND m.meta_key = 'eh_capacity'
 			                       AND m.meta_value REGEXP '^[0-9]+$'), 999999999 ) )"; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- $table derives from $wpdb->prefix.
 
@@ -227,34 +223,47 @@ final class Rsvp_Repository {
 			$note,
 			$status,
 			$event_id,
+			$guests,
 			$event_id
 		);
 
-		$suppress = $wpdb->suppress_errors( true );
+		$suppress       = $wpdb->suppress_errors( true );
+		$capacity_error = null;
+		$inserted       = false;
+		$db_error       = '';
 
 		try {
 			$inserted = $wpdb->query( $insert_sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- prepared above.
 			$db_error = $wpdb->last_error;
+
+			if ( false === $inserted || 0 === $inserted ) {
+				// MySQL reports the UNIQUE violation as "Duplicate entry ... for
+				// key ..." (SQLSTATE 23000 / error 1062); the message text is the
+				// reliable discriminator since wpdb does not expose errno.
+				$is_duplicate = false !== stripos( $db_error, 'duplicate entry' )
+					|| false !== stripos( $db_error, 'uniq_event_email' );
+
+				if ( $is_duplicate ) {
+					$capacity_error = new WP_Error( 'eh_duplicate', __( 'This email address is already registered for the event.', 'event-hub' ), array( 'status' => 409 ) );
+				} elseif ( false === $inserted && '' !== $db_error ) {
+					$capacity_error = new WP_Error(
+						'eh_db_error',
+						__( 'The RSVP could not be saved due to a database error.', 'event-hub' ),
+						array( 'status' => 500 )
+					);
+				} else {
+					// Compute capacity_error INSIDE the lock so a concurrent
+					// cancellation cannot produce a contradictory remaining count.
+					$capacity_error = $this->capacity_error( $event_id, $guests );
+				}
+			}
 		} finally {
 			$wpdb->suppress_errors( $suppress );
 			$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', $lock ) );
 		}
 
-		if ( false === $inserted || 0 === $inserted ) {
-			// MySQL reports the UNIQUE violation as "Duplicate entry ... for
-			// key ..." (SQLSTATE 23000 / error 1062); the message text is the
-			// reliable discriminator since wpdb does not expose errno.
-			$is_duplicate = false !== stripos( $db_error, 'duplicate entry' )
-				|| false !== stripos( $db_error, 'uniq_event_email' );
-
-			if ( $is_duplicate ) {
-				return new WP_Error( 'eh_duplicate', __( 'This email address is already registered for the event.', 'event-hub' ), array( 'status' => 409 ) );
-			}
-
-			$error = new WP_Error( 'eh_capacity_full', __( 'This event is fully booked.', 'event-hub' ), array( 'status' => 409 ) );
-			$error->add_data( array( 'counts' => $this->counts( $event_id ) ), 'eh_capacity_full' );
-
-			return $error;
+		if ( null !== $capacity_error ) {
+			return $capacity_error;
 		}
 
 		$row = $this->get( (int) $wpdb->insert_id );
@@ -545,6 +554,7 @@ final class Rsvp_Repository {
 	 *               eh_not_waitlist 409 (row is going — nothing to promote),
 	 *               eh_event_cancelled 409 (cancelled events promote no one),
 	 *               eh_capacity_full 409 (guard blocked: no free seat),
+	 *               eh_insufficient_seats 409 (some seats free, fewer than party size),
 	 *               eh_busy 409 (lock contention), eh_db_error 500.
 	 */
 	public function promote( int $id ) {
@@ -605,9 +615,10 @@ final class Rsvp_Repository {
 			}
 
 			// A clean statement with 0 affected rows is the capacity guard
-			// saying no — the event is full.
+			// saying no — either completely full or fewer seats remain than
+			// this waiter's party size (UF-01).
 			if ( null === $outcome['row'] ) {
-				return new WP_Error( 'eh_capacity_full', __( 'No free seat — the event is at capacity.', 'event-hub' ), array( 'status' => 409 ) );
+				return $this->capacity_error( $event_id, max( 1, (int) ( $fresh['guests'] ?? 1 ) ) );
 			}
 
 			$promoted = $outcome['row'];
@@ -628,28 +639,83 @@ final class Rsvp_Repository {
 	}
 
 	/**
+	 * Builds the 409 capacity error after a guarded write matches zero rows.
+	 * Distinguishes completely full (`eh_capacity_full`) from partial room
+	 * smaller than the requested party (`eh_insufficient_seats`) and keeps
+	 * `status => 409` intact in the single WP_Error data payload (calling
+	 * `add_data()` separately would overwrite the HTTP status).
+	 *
+	 * @param int $event_id  Event post ID.
+	 * @param int $requested Requested seats (party size).
+	 * @return WP_Error
+	 */
+	private function capacity_error( int $event_id, int $requested ): WP_Error {
+		$all_counts = $this->counts( $event_id );
+		$counts     = array(
+			'going'    => $all_counts['going'],
+			'waitlist' => $all_counts['waitlist'],
+		);
+		$capacity   = Render_Blocks::parse_capacity( (string) get_post_meta( $event_id, 'eh_capacity', true ) );
+
+		$remaining = null === $capacity ? null : max( 0, $capacity - $counts['going'] );
+
+		if ( null !== $remaining && $remaining > 0 && $requested > $remaining ) {
+			return new WP_Error(
+				'eh_insufficient_seats',
+				sprintf(
+					/* translators: %d: number of remaining seats. */
+					_n(
+						'Only %d seat remains — reduce your party size or join the waitlist.',
+						'Only %d seats remain — reduce your party size or join the waitlist.',
+						$remaining,
+						'event-hub'
+					),
+					$remaining
+				),
+				array(
+					'status'    => 409,
+					'counts'    => $counts,
+					'remaining' => $remaining,
+					'requested' => $requested,
+				)
+			);
+		}
+
+		return new WP_Error(
+			'eh_capacity_full',
+			__( 'This event is fully booked.', 'event-hub' ),
+			array(
+				'status'    => 409,
+				'counts'    => $counts,
+				'remaining' => 0,
+			)
+		);
+	}
+
+	/**
 	 * THE guarded flip, shared by the automatic (delete_and_promote) and
 	 * manual (promote) paths. Single-statement UPDATE whose WHERE re-checks
-	 * going SEATS (SUM(guests), §2.3) against live eh_capacity — exactly
-	 * create()'s INSERT predicate — plus a status re-check so a concurrent
-	 * steal is impossible (no other event write runs under the lock). MUST
-	 * be called under the event's advisory lock.
+	 * going SEATS + this row's `guests` (UF-01) against live eh_capacity —
+	 * matching create()'s INSERT predicate — plus a status re-check so a
+	 * concurrent steal is impossible (no other event write runs under the
+	 * lock). MUST be called under the event's advisory lock.
 	 *
 	 * The going-seats subquery targets the same table as the UPDATE — MySQL
 	 * rejects that directly (error 1093), so the SUM lives inside a derived
 	 * table, which materializes against the pre-flip state before the
-	 * update applies. A waitlist row's own guests therefore promote only
-	 * when its party size is NOT yet counted (seats-before-flip, same
-	 * shape as create()).
+	 * update applies. Adding the row's own `guests` column guarantees a
+	 * waitlist promotion never overbooks capacity. Strict FIFO queue order
+	 * is preserved in delete_and_promote() (a later smaller party does not
+	 * jump ahead of an earlier larger party without manual promote()).
 	 *
 	 * @param int $row_id   Row to flip.
 	 * @param int $event_id Owning event.
 	 * @return array{row:array<string,mixed>|null,db_error:bool} `row` is the
 	 *                                  re-read promoted row; null means the
-	 *                                  guard blocked (no free seat) or the
-	 *                                  row vanished. `db_error` true marks a
-	 *                                  statement failure — callers surface
-	 *                                  eh_db_error and must ignore `row`.
+	 *                                  guard blocked (not enough free seats)
+	 *                                  or the row vanished. `db_error` true
+	 *                                  marks a statement failure — callers
+	 *                                  surface eh_db_error and ignore `row`.
 	 */
 	private function guarded_promote( int $row_id, int $event_id ): array {
 		global $wpdb;
@@ -658,8 +724,8 @@ final class Rsvp_Repository {
 
 		$promote_query = "UPDATE {$table} SET status = 'going'
 			WHERE id = %d AND status = 'waitlist'
-			  AND ( (SELECT gc.going FROM (SELECT COALESCE( SUM( guests ), 0 ) AS going FROM {$table} WHERE event_id = %d AND status = 'going') AS gc)
-			        < COALESCE( (SELECT CAST(m.meta_value AS UNSIGNED) FROM {$wpdb->postmeta} m
+			  AND ( (SELECT gc.going FROM (SELECT COALESCE( SUM( guests ), 0 ) AS going FROM {$table} WHERE event_id = %d AND status = 'going') AS gc) + guests
+			        <= COALESCE( (SELECT CAST(m.meta_value AS UNSIGNED) FROM {$wpdb->postmeta} m
 			                     WHERE m.post_id = %d AND m.meta_key = 'eh_capacity'
 			                       AND m.meta_value REGEXP '^[0-9]+$'), 999999999 ) )";
 

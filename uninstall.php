@@ -48,6 +48,7 @@ delete_option( 'event_hub_notifications' );
 delete_option( 'event_hub_email_copy' );
 delete_option( 'event_hub_webhook_url' );
 delete_option( 'event_hub_webhook_secret' );
+delete_option( 'event_hub_rewrite_version' );
 
 // Delete all eh_event posts (forcing deletion skips the trash). Children
 // (series occurrences) are eh_event posts too — deleted by the same sweep.
@@ -80,19 +81,27 @@ $wpdb->query(
 		'eh_rsvp_open_hours', 'eh_rsvp_close_hours', 'eh_series_freq',
 		'eh_series_interval', 'eh_series_byweekday', 'eh_series_until',
 		'eh_venue_id', 'eh_organizer_id', 'eh_venue_address',
+		'eh_venue_directions_url', 'eh_venue_city', 'eh_venue_state',
+		'eh_venue_postal_code', 'eh_venue_country', 'eh_venue_lat',
+		'eh_venue_lng', 'eh_venue_phone', 'eh_venue_website',
+		'eh_timezone', 'eh_external_url', '_eh_online_url',
 		'eh_reminder_hours', 'eh_status', 'eh_status_generation' )"
 );
 
-// Delete orphaned eh_event_category terms. wp_delete_post detaches terms
-// from the deleted posts but leaves the term rows; a re-install would
-// resurrect the old categories, so remove them explicitly (term + taxonomy
-// relationships; tc_ids are internal row ids, not user input).
-$event_hub_term_ids = $wpdb->get_col(
-	"SELECT term_id FROM {$wpdb->term_taxonomy} WHERE taxonomy = 'eh_event_category'"
-);
+// Delete orphaned eh_event_category and eh_event_tag terms. wp_delete_post
+// detaches terms from the deleted posts but leaves the term rows; a
+// re-install would resurrect the old terms, so remove them explicitly.
+foreach ( array( 'eh_event_category', 'eh_event_tag' ) as $event_hub_taxonomy ) {
+	$event_hub_term_ids = $wpdb->get_col(
+		$wpdb->prepare(
+			"SELECT term_id FROM {$wpdb->term_taxonomy} WHERE taxonomy = %s",
+			$event_hub_taxonomy
+		)
+	);
 
-foreach ( (array) $event_hub_term_ids as $event_hub_term_id ) {
-	wp_delete_term( (int) $event_hub_term_id, 'eh_event_category' );
+	foreach ( (array) $event_hub_term_ids as $event_hub_term_id ) {
+		wp_delete_term( (int) $event_hub_term_id, $event_hub_taxonomy );
+	}
 }
 
 // Un-schedule the series horizon cron (Series_Engine::CRON_HOOK), the
@@ -103,6 +112,7 @@ foreach ( (array) $event_hub_term_ids as $event_hub_term_id ) {
 wp_clear_scheduled_hook( 'event_hub_series_tick' );
 wp_clear_scheduled_hook( 'event_hub_reminders_tick' );
 wp_clear_scheduled_hook( 'event_hub_migrate_cron' );
+wp_clear_scheduled_hook( 'event_hub_deliver_webhook' );
 
 // Flush the ICS rewrite endpoint (and CPT rewrites) out of the stored rules;
 // core regenerates on the next request.

@@ -106,11 +106,8 @@ class Seats_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The predicate admits the row while going-seats < capacity; the
-	 * row's own party may exceed remaining seats (overbook-on-arrival is
-	 * the documented trade; the front end steers oversized parties to the
-	 * waitlist). Here: 1/5 booked, capacity 5, a party of 4 fills to 5 —
-	 * allowed. Next party of 1 is blocked (5/5).
+	 * Exact-fit succeeds while going-seats + party <= capacity; once full,
+	 * the next party is rejected with eh_capacity_full (409, remaining 0).
 	 */
 	public function test_predicate_admits_row_when_seats_below_capacity(): void {
 		update_post_meta( $this->event_id, 'eh_capacity', '5' );
@@ -124,6 +121,73 @@ class Seats_Test extends WP_UnitTestCase {
 		$next = $this->make_rsvp( 'faythe', 'going', 1 );
 		self::assertWPError( $next );
 		self::assertSame( 'eh_capacity_full', $next->get_error_code() );
+		$data = $next->get_error_data( 'eh_capacity_full' );
+		self::assertSame( 409, $data['status'] );
+		self::assertSame( 0, $data['remaining'] );
+	}
+
+	/**
+	 * UF-01 strict guard: when 0 < remaining < requested, create() rejects
+	 * with eh_insufficient_seats (409) without writing a row; a party that
+	 * fits the remaining seats succeeds.
+	 */
+	public function test_rejects_oversized_party_when_partial_seats_remain(): void {
+		update_post_meta( $this->event_id, 'eh_capacity', '5' );
+
+		$first = $this->make_rsvp( 'alex', 'going', 3 );
+		self::assertNotWPError( $first );
+
+		// Remaining: 2. Requesting 3 must NOT overbook.
+		$oversized = $this->make_rsvp( 'bree', 'going', 3 );
+		self::assertWPError( $oversized );
+		self::assertSame( 'eh_insufficient_seats', $oversized->get_error_code() );
+
+		$data = $oversized->get_error_data( 'eh_insufficient_seats' );
+		self::assertIsArray( $data );
+		self::assertSame( 409, $data['status'] );
+		self::assertSame( 2, $data['remaining'] );
+		self::assertSame( 3, $data['requested'] );
+		self::assertSame( 3, $data['counts']['going'] );
+		self::assertArrayNotHasKey( 'checkedIn', $data['counts'], 'public 409 counts exclude checkedIn' );
+
+		// Retrying the SAME email with exact fit (2 seats) succeeds — proves
+		// the rejected oversized insert left no row behind.
+		$exact = $this->make_rsvp( 'bree', 'going', 2 );
+		self::assertNotWPError( $exact );
+
+		$counts = ( new Rsvp_Repository() )->counts( $this->event_id );
+		self::assertSame( 5, $counts['going'] );
+	}
+
+	/**
+	 * Singular wording when exactly 1 seat remains and party requests > 1.
+	 */
+	public function test_insufficient_seats_singular_message_when_one_remains(): void {
+		update_post_meta( $this->event_id, 'eh_capacity', '2' );
+		self::assertNotWPError( $this->make_rsvp( 'solo', 'going', 1 ) );
+
+		$blocked = $this->make_rsvp( 'pair', 'going', 2 );
+		self::assertWPError( $blocked );
+		self::assertSame( 'eh_insufficient_seats', $blocked->get_error_code() );
+		self::assertStringContainsString( 'Only 1 seat remains', $blocked->get_error_message() );
+	}
+
+	/**
+	 * Capacity '0' blocks every going party with eh_capacity_full while
+	 * waitlist remains open.
+	 */
+	public function test_zero_capacity_blocks_any_going_party(): void {
+		update_post_meta( $this->event_id, 'eh_capacity', '0' );
+
+		$blocked = $this->make_rsvp( 'zero_going', 'going', 1 );
+		self::assertWPError( $blocked );
+		self::assertSame( 'eh_capacity_full', $blocked->get_error_code() );
+		$data = $blocked->get_error_data( 'eh_capacity_full' );
+		self::assertSame( 409, $data['status'] );
+		self::assertSame( 0, $data['remaining'] );
+
+		$wait = $this->make_rsvp( 'zero_wait', 'waitlist', 2 );
+		self::assertNotWPError( $wait );
 	}
 
 	/**
@@ -169,10 +233,7 @@ class Seats_Test extends WP_UnitTestCase {
 	 */
 
 	/**
-	 * A waitlist row promotes only when its flip keeps seats <= capacity;
-	 * the guard counts seats booked BEFORE the flip (the promoted party's
-	 * own seats are not part of the predicate — same admits-the-row shape
-	 * as create()).
+	 * A waitlist row promotes only when going + waiter.guests <= capacity.
 	 */
 	public function test_promotion_guard_counts_seats(): void {
 		update_post_meta( $this->event_id, 'eh_capacity', '4' );
@@ -185,9 +246,8 @@ class Seats_Test extends WP_UnitTestCase {
 		$wait_small = $this->make_rsvp( 'karl', 'waitlist', 1 );
 		self::assertNotWPError( $wait_small );
 
-		// Delete one going party of 2: seats drop 4 -> 2, 2 < 4 so the
-		// earliest waitlist row promotes. Karl's party of 1 is small, but
-		// the guard never counts it — it flips unconditionally-while-open.
+		// Delete one going party of 2: seats drop 4 -> 2, and 2 + 1 <= 4 so
+		// the earliest waitlist row promotes.
 		$repo = new Rsvp_Repository();
 		$repo->delete_and_promote( (int) $fill_a['rsvp']['id'] );
 
@@ -201,9 +261,55 @@ class Seats_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * UF-01 strict promotion guard + FIFO: when freed seats are fewer than
+	 * the earliest waiter's party, neither the oversized waiter nor a later
+	 * smaller waiter auto-promotes. Manual promote() reports
+	 * eh_insufficient_seats for the oversized waiter and allows the smaller
+	 * waiter if the organizer chooses.
+	 */
+	public function test_auto_promote_skips_overbooking_and_preserves_fifo(): void {
+		update_post_meta( $this->event_id, 'eh_capacity', '4' );
+
+		$fill_a = $this->make_rsvp( 'f_a', 'going', 2 );
+		$fill_b = $this->make_rsvp( 'f_b', 'going', 2 );
+		self::assertNotWPError( $fill_a );
+		self::assertNotWPError( $fill_b );
+
+		$wait_large = $this->make_rsvp( 'w_large', 'waitlist', 3 );
+		$wait_small = $this->make_rsvp( 'w_small', 'waitlist', 1 );
+		self::assertNotWPError( $wait_large );
+		self::assertNotWPError( $wait_small );
+
+		$repo   = new Rsvp_Repository();
+		$result = $repo->delete_and_promote( (int) $fill_a['rsvp']['id'] );
+
+		self::assertNotWPError( $result );
+		self::assertNull( $result['promoted'], 'must not overbook or jump strict FIFO queue' );
+
+		$counts = $repo->counts( $this->event_id );
+		self::assertSame( 2, $counts['going'] );
+		self::assertSame( 4, $counts['waitlist'] );
+
+		// Manual promote on oversized waiter returns eh_insufficient_seats (409).
+		$manual_large = $repo->promote( (int) $wait_large['rsvp']['id'] );
+		self::assertWPError( $manual_large );
+		self::assertSame( 'eh_insufficient_seats', $manual_large->get_error_code() );
+		$data = $manual_large->get_error_data( 'eh_insufficient_seats' );
+		self::assertSame( 409, $data['status'] );
+		self::assertSame( 2, $data['remaining'] );
+		self::assertSame( 3, $data['requested'] );
+
+		// Organizer can still manually promote the smaller waiter that fits.
+		$manual_small = $repo->promote( (int) $wait_small['rsvp']['id'] );
+		self::assertNotWPError( $manual_small );
+		self::assertSame( 'going', $manual_small['status'] );
+		self::assertSame( 3, $repo->counts( $this->event_id )['going'] );
+	}
+
+	/**
 	 * Deleting a going row frees seats and promotes the earliest waitlist
-	 * row; a second waitlist row stays put (promotion is one row per
-	 * delete, unchanged §1.3 contract).
+	 * row when its party fits; a second waitlist row stays put (promotion
+	 * is one row per delete, unchanged §1.3 contract).
 	 */
 	public function test_waitlist_delete_promotes_within_seats(): void {
 		update_post_meta( $this->event_id, 'eh_capacity', '4' );
@@ -218,9 +324,8 @@ class Seats_Test extends WP_UnitTestCase {
 
 		$repo = new Rsvp_Repository();
 
-		// Free 3 seats: paul (2 seats, earliest) promotes — 3 + 2 = 5 of 4
-		// is the documented overbook-on-flip tradeoff, guard counts booked
-		// seats only (3 > 0? no: booked after delete = 0 < 4 → promotes).
+		// Free 3 seats: booked drops to 0; paul (2 seats, earliest) fits
+		// (0 + 2 <= 4) and promotes.
 		$repo->delete_and_promote( (int) $fill['rsvp']['id'] );
 
 		$promoted = $repo->get( (int) $wait_a['rsvp']['id'] );
@@ -229,7 +334,7 @@ class Seats_Test extends WP_UnitTestCase {
 
 		$still = $repo->get( (int) $wait_b['rsvp']['id'] );
 		self::assertNotNull( $still );
-		// Seats now 0 + 2 = 2 < 4: quinn's 1-seat party also fits...
+		// Seats now 0 + 2 = 2 <= 4: quinn's 1-seat party also fits...
 		// but promotion promotes ONE row per delete (unchanged contract).
 		self::assertSame( 'waitlist', $still['status'] );
 
@@ -314,7 +419,8 @@ class Seats_Test extends WP_UnitTestCase {
 	 */
 
 	/**
-	 * The eh_capacity_full error body carries seats-based counts.
+	 * The eh_capacity_full error body carries seats-based counts and keeps
+	 * HTTP status 409 intact.
 	 */
 	public function test_capacity_full_body_reports_seat_counts(): void {
 		update_post_meta( $this->event_id, 'eh_capacity', '1' );
@@ -327,7 +433,72 @@ class Seats_Test extends WP_UnitTestCase {
 
 		$data = $blocked->get_error_data( 'eh_capacity_full' );
 		self::assertIsArray( $data );
+		self::assertSame( 409, $data['status'] );
 		self::assertSame( 1, $data['counts']['going'] );
+		self::assertSame( 0, $data['remaining'] );
+	}
+
+	/**
+	 * REST contract: both eh_insufficient_seats and eh_capacity_full return
+	 * HTTP 409 with structured counts and remaining seat data (guards
+	 * against the old WP_Error::add_data() status-clobber bug).
+	 */
+	public function test_rest_insufficient_seats_and_capacity_full_return_409(): void {
+		update_post_meta( $this->event_id, 'eh_capacity', '5' );
+		wp_set_current_user( 0 );
+
+		$token = Form_Guard::issue_token( $this->event_id, time() - 10 );
+
+		// Seed 3 going seats.
+		$seed = $this->make_rsvp( 'rest_seed', 'going', 3 );
+		self::assertNotWPError( $seed );
+
+		// Request 3 more when only 2 remain -> 409 eh_insufficient_seats.
+		$req1 = new \WP_REST_Request( 'POST', '/event-hub/v1/rsvp' );
+		$req1->set_header( 'Content-Type', 'application/json' );
+		$req1->set_body(
+			(string) wp_json_encode(
+				array(
+					'eventId'   => $this->event_id,
+					'name'      => 'Too Large',
+					'email'     => 'large-' . $this->email_tag . '@example.org',
+					'status'    => 'going',
+					'guests'    => 3,
+					'formToken' => $token,
+				)
+			)
+		);
+		$res1 = rest_get_server()->dispatch( $req1 );
+		self::assertSame( 409, $res1->get_status() );
+		self::assertSame( 'eh_insufficient_seats', $res1->get_data()['code'] );
+		self::assertSame( 2, $res1->get_data()['data']['remaining'] );
+		self::assertSame( 3, $res1->get_data()['data']['requested'] );
+		self::assertSame( 3, $res1->get_data()['data']['counts']['going'] );
+
+		// Fill remaining 2 seats.
+		$fill = $this->make_rsvp( 'rest_fill', 'going', 2 );
+		self::assertNotWPError( $fill );
+
+		// Request 1 more when 0 remain -> 409 eh_capacity_full (not 500!).
+		$req2 = new \WP_REST_Request( 'POST', '/event-hub/v1/rsvp' );
+		$req2->set_header( 'Content-Type', 'application/json' );
+		$req2->set_body(
+			(string) wp_json_encode(
+				array(
+					'eventId'   => $this->event_id,
+					'name'      => 'Full Latecomer',
+					'email'     => 'full-' . $this->email_tag . '@example.org',
+					'status'    => 'going',
+					'guests'    => 1,
+					'formToken' => $token,
+				)
+			)
+		);
+		$res2 = rest_get_server()->dispatch( $req2 );
+		self::assertSame( 409, $res2->get_status() );
+		self::assertSame( 'eh_capacity_full', $res2->get_data()['code'] );
+		self::assertSame( 0, $res2->get_data()['data']['remaining'] );
+		self::assertSame( 5, $res2->get_data()['data']['counts']['going'] );
 	}
 
 	/**
