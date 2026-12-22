@@ -19,7 +19,8 @@ use EventHub\Render_Blocks;
 
 get_header();
 ?>
-<main id="primary" class="site-main event-hub-single event-hub-entity">
+<main id="primary" class="site-main event-hub-page">
+	<div class="event-hub-single event-hub-entity">
 	<?php
 	while ( have_posts() ) :
 		the_post();
@@ -79,6 +80,7 @@ get_header();
 		<?php
 	endwhile;
 	?>
+	</div>
 </main>
 <?php
 get_footer();

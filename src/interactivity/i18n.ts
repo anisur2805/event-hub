@@ -72,3 +72,62 @@ export function interpolate(
 		}
 	);
 }
+
+/**
+ * Formats the live RSVP count line — client-side twin of PHP
+ * `Render_Blocks::count_text()`.
+ *
+ * @param going    Booked going seats.
+ * @param waitlist Waitlisted seats.
+ * @param capacity Event capacity, or null for unlimited.
+ * @param past     Whether the event has already ended.
+ * @return Formatted status line.
+ */
+export function formatCountText(
+	going: number,
+	waitlist: number,
+	capacity: number | null,
+	past: boolean
+): string {
+	if ( past && going < 1 && waitlist < 1 ) {
+		return '';
+	}
+	if ( going < 1 && waitlist < 1 ) {
+		return translate( 'Be the first to RSVP.' );
+	}
+
+	const parts: string[] = [];
+
+	if ( capacity !== null ) {
+		parts.push(
+			interpolate(
+				translate( '%1$s / %2$s going' ),
+				String( going ),
+				String( capacity )
+			)
+		);
+		const remaining = Math.max( 0, capacity - going );
+		if ( remaining > 0 && ! past ) {
+			parts.push(
+				interpolate( translate( '%s left' ), String( remaining ) )
+			);
+		}
+	} else {
+		parts.push( interpolate( translate( '%s going' ), String( going ) ) );
+	}
+
+	if ( waitlist > 0 ) {
+		parts.push(
+			interpolate(
+				choosePlural(
+					'%s seat waitlisted',
+					'%s seats waitlisted',
+					waitlist
+				),
+				String( waitlist )
+			)
+		);
+	}
+
+	return parts.join( ' · ' );
+}

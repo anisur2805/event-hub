@@ -24,6 +24,8 @@
 .event-hub-event-categories,
 .event-hub-event-calendar,
 .event-hub-single,
+.event-hub-entity,
+.event-hub-entity-archive,
 /* Fallback archive/grid render bare .event-hub-card without a block
  * wrapper — tokens must live on the card itself for those pages. */
 .event-hub-card,
@@ -48,6 +50,31 @@
 	color: var( --eh-ink );
 	font-size: var( --eh-font );
 	font-family: var( --eh-sans );
+}
+
+/* Dark-mode classic themes (e.g., body.dark-mode without theme.json presets):
+ * keep every Event Hub surface paired with high-contrast ink and muted tones
+ * so text never disappears into a dark page background. */
+body.dark-mode :is(
+	.event-hub-event-list,
+	.event-hub-event-card,
+	.event-hub-rsvp,
+	.event-hub-rsvp-block,
+	.event-hub-event-categories,
+	.event-hub-event-calendar,
+	.event-hub-single,
+	.event-hub-entity,
+	.event-hub-entity-archive,
+	.event-hub-card,
+	.event-hub-archive,
+	.event-hub-archive__grid,
+	.eh-manage__card
+) {
+	--eh-surface: #1f2622;
+	--eh-ink: #e5e7eb;
+	--eh-muted: #a3b1aa;
+	--eh-line: rgb( 229 231 235 / 0.16 );
+	--eh-accent: #60a5fa;
 }
 
 /* --------------------------------------------------------------------------
@@ -136,9 +163,18 @@
 	display: grid;
 	gap: var( --eh-gap );
 	grid-template-columns: 1fr;
-	/* Let an expanded RSVP card grow on its own instead of stretching the
-	 * whole row into a wall of empty space. */
+	/* Equal-height cards in each row while collapsed. */
+	align-items: stretch;
+}
+
+/* When a visitor expands an RSVP form in one card, let only that card grow
+ * instead of stretching neighboring cards into empty vertical space. */
+.eh-list-grid:has( .event-hub-rsvp__disclosure[open] ) {
 	align-items: start;
+}
+
+.eh-list-grid:has( .event-hub-rsvp__disclosure[open] ) .event-hub-card {
+	height: auto;
 }
 
 @media ( min-width: 768px ) {
@@ -150,6 +186,43 @@
 @media ( min-width: 1280px ) {
 	.eh-list-grid {
 		grid-template-columns: repeat( 3, minmax( 0, 1fr ) );
+	}
+}
+
+.event-hub-event-list__more {
+	display: flex;
+	justify-content: center;
+	margin-block-start: var( --eh-gap );
+}
+
+.event-hub-event-list__more[hidden] {
+	display: none;
+}
+
+.event-hub-event-list__more-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0.65rem 1.5rem;
+	border: 1px solid var( --eh-line );
+	border-radius: var( --eh-radius-s );
+	background: var( --eh-surface );
+	color: var( --eh-ink );
+	font-family: var( --eh-sans );
+	font-size: var( --eh-font-s );
+	font-weight: 600;
+	text-decoration: none;
+	cursor: pointer;
+	transition: border-color 0.15s ease, color 0.15s ease;
+
+	&:hover {
+		border-color: var( --eh-accent );
+		color: var( --eh-accent );
+	}
+
+	&:focus-visible {
+		outline: 2px solid var( --eh-accent );
+		outline-offset: 2px;
 	}
 }
 
@@ -294,6 +367,7 @@
 .event-hub-card {
 	display: flex;
 	flex-direction: column;
+	height: 100%;
 	padding: calc( var( --eh-gap ) + 0.25rem );
 	background: var( --eh-surface );
 	border: 1px solid var( --eh-line );
@@ -324,10 +398,18 @@
  * date column left a tall dead gutter under the tile next to the text. */
 .event-hub-card__layout {
 	display: flex;
+	flex: 1 1 auto;
 	flex-wrap: wrap;
 	gap: 0.45rem 0.6rem;
 	align-items: center;
+	align-content: flex-start;
 	margin-block-end: 0.85rem;
+}
+
+/* Filtered cards have no sibling .event-hub-rsvp footer — remove the dead
+ * trailing margin so bottom spacing matches SSR cards evenly. */
+.event-hub-card--filtered .event-hub-card__layout {
+	margin-block-end: 0;
 }
 
 /* Featured image: compact square column ahead of the date block; collapses
@@ -432,7 +514,7 @@
 
 .event-hub-card__pill--past {
 	background: transparent;
-	color: #64748b;
+	color: var( --eh-muted );
 	box-shadow: inset 0 0 0 1px #94a3b8;
 }
 
@@ -567,7 +649,7 @@
 }
 
 .event-hub-card--past .event-hub-card__title {
-	color: #334155;
+	color: var( --eh-muted );
 }
 
 /* --------------------------------------------------------------------------
@@ -583,6 +665,10 @@
 	margin-block-start: 0.85rem;
 	padding-block-start: 0.85rem;
 	border-block-start: 1px solid var( --eh-line );
+}
+
+.event-hub-card > .event-hub-rsvp {
+	margin-block-start: auto;
 }
 
 .event-hub-rsvp__count {
@@ -619,7 +705,7 @@
 }
 
 .event-hub-rsvp__label {
-	color: #334155;
+	color: var( --eh-ink );
 	font-size: 0.8125rem;
 	font-weight: 600;
 	line-height: 1.3;
@@ -1260,15 +1346,122 @@ a.event-hub-rsvp__register {
 
 
 /* --------------------------------------------------------------------------
- * 6. Single-event view (plugin fallback template)
+ * 6. Single-event & entity fallback templates
  * ----------------------------------------------------------------------- */
 
+/* Page wrapper on fallback templates: guarantees top/bottom/side air between
+ * theme header/footer and Event Hub containers without margin collapse. */
+.event-hub-page {
+	box-sizing: border-box;
+	padding-block: clamp( 2rem, 5vw, 3.5rem );
+	padding-inline: clamp( 1rem, 4vw, 2rem );
+}
+
 .event-hub-single {
-	max-width: 52rem;
+	box-sizing: border-box;
+	max-width: 56rem;
 	margin-inline: auto;
-	/* Clear themes whose header overlaps site-main (negative-margin heroes):
-	 * the article must never paint under the nav. */
-	padding-block-start: 2.5rem;
+	padding: clamp( 1.5rem, 3.5vw, 2.5rem );
+	background: var( --eh-surface );
+	color: var( --eh-ink );
+	border: 1px solid var( --eh-line );
+	border-radius: var( --eh-radius );
+	box-shadow: 0 1px 2px rgb( 15 23 42 / 0.04 ), 0 4px 12px rgb( 15 23 42 / 0.04 );
+}
+
+/* When rendered standalone outside .event-hub-page, keep vertical breathing room. */
+.event-hub-single:not( .event-hub-page .event-hub-single ) {
+	margin-block: clamp( 2rem, 5vw, 3.5rem );
+}
+
+/* Venue/organizer profiles have an embedded upcoming-events grid — allow a
+ * slightly wider column so 2-column event cards breathe cleanly. */
+.event-hub-entity {
+	max-width: 68rem;
+}
+
+.event-hub-entity__article {
+	display: flex;
+	flex-direction: column;
+	gap: var( --eh-gap );
+}
+
+.event-hub-entity__header,
+.event-hub-single__header {
+	padding-block-end: var( --eh-gap );
+	border-block-end: 1px solid var( --eh-line );
+}
+
+.event-hub-entity__meta,
+.event-hub-entity__links {
+	margin: 0.45rem 0 0;
+	color: var( --eh-muted );
+	font-size: var( --eh-font );
+}
+
+.event-hub-entity__links a,
+.event-hub-single__venue a,
+.event-hub-single__organizer a,
+.event-hub-entity-archive__list a {
+	color: var( --eh-accent );
+	font-weight: 600;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+.event-hub-entity__events {
+	padding-block-start: var( --eh-gap );
+	border-block-start: 1px solid var( --eh-line );
+}
+
+.event-hub-entity__events > h2 {
+	margin: 0 0 var( --eh-gap );
+	color: var( --eh-ink );
+	font-family: var( --eh-sans );
+	font-size: clamp( 1.25rem, 1.1rem + 0.4vw, 1.5rem );
+	font-weight: 700;
+}
+
+.event-hub-entity__events > p {
+	margin: 0;
+	color: var( --eh-muted );
+}
+
+.event-hub-entity__events .eh-list-grid {
+	grid-template-columns: repeat( auto-fill, minmax( min( 100%, 20rem ), 1fr ) );
+}
+
+.event-hub-entity-archive {
+	max-width: 56rem;
+}
+
+.event-hub-entity-archive__list {
+	list-style: none;
+	margin: var( --eh-gap ) 0 0;
+	padding: 0;
+	display: grid;
+	gap: 0.75rem;
+}
+
+.event-hub-entity-archive__list li {
+	padding: 0.9rem 1.1rem;
+	background: var( --eh-surface );
+	border: 1px solid var( --eh-line );
+	border-radius: var( --eh-radius-s );
+}
+
+.event-hub-single__datetime,
+.event-hub-single__venue,
+.event-hub-single__organizer {
+	margin: 0;
+	color: var( --eh-muted );
+	font-size: var( --eh-font );
+}
+
+.event-hub-single__tags {
+	margin: 0 0 var( --eh-gap );
+	padding: 0;
+	list-style: none;
 }
 
 /* Hero: oversized date block, pill, H1 title, time range, venue. The date
@@ -1397,10 +1590,20 @@ a.event-hub-rsvp__register {
 
 .event-hub-single__content {
 	margin-block-end: var( --eh-gap );
+	color: var( --eh-ink );
+	line-height: 1.65;
 }
 
 .event-hub-single__content > * {
 	max-width: 65ch;
+}
+
+.event-hub-single__content p,
+.event-hub-single__content li,
+.event-hub-single__content h2,
+.event-hub-single__content h3,
+.event-hub-single__content h4 {
+	color: var( --eh-ink );
 }
 
 /* 5A.3: add-to-calendar links — a quiet inline row above the RSVP form. */
@@ -1424,7 +1627,7 @@ a.event-hub-rsvp__register {
 }
 
 .event-hub-single--past .event-hub-single__title {
-	color: #334155;
+	color: var( --eh-muted );
 }
 
 @media ( max-width: 480px ) {

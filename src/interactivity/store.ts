@@ -11,6 +11,7 @@ import {
 	translate as __,
 	choosePlural as _n,
 	interpolate as sprintf,
+	formatCountText,
 } from './i18n';
 import { type EventHubStore, type RsvpContext } from './types';
 
@@ -349,26 +350,5 @@ function* rsvp(
  */
 function syncCountText( ctx: RsvpContext ): void {
 	const { going, waitlist } = ctx.counts;
-
-	if ( ctx.past && going < 1 && waitlist < 1 ) {
-		ctx.countText = '';
-		return;
-	}
-
-	if ( going < 1 && waitlist < 1 ) {
-		ctx.countText = __( 'Be the first to RSVP.' );
-		return;
-	}
-
-	// Waitlist counts SEATS (§2.3): say seats, not people.
-	ctx.countText = sprintf(
-		/* translators: 1: number going, 2: number of waitlisted seats. */
-		_n(
-			'%1$s going · %2$s seat waitlisted',
-			'%1$s going · %2$s seats waitlisted',
-			waitlist
-		),
-		String( going ),
-		String( waitlist )
-	);
+	ctx.countText = formatCountText( going, waitlist, ctx.capacity, ctx.past );
 }

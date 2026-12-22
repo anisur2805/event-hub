@@ -538,7 +538,7 @@ final class Render_Blocks {
 						<span class="event-hub-row__online"><?php esc_html_e( 'Online', 'event-hub' ); ?></span>
 					<?php endif; ?>
 				</p>
-				<p class="event-hub-row__count"><?php echo esc_html( self::count_text( (int) $s['counts']['going'], (int) $s['counts']['waitlist'], $past ) ); ?></p>
+				<p class="event-hub-row__count"><?php echo esc_html( self::count_text( (int) $s['counts']['going'], (int) $s['counts']['waitlist'], $past, $s['capacity'] ) ); ?></p>
 			</div>
 		</article>
 		<?php
@@ -697,12 +697,14 @@ final class Render_Blocks {
 	 * rsvpWaitlist; exactly one is rendered per state so the frontend store
 	 * has a single handler per variant (no data-attribute prop plumbing).
 	 *
-	 * @param int $event_id Event post ID. 0 resolves to the current/queried
-	 *                      post: the CPT template seeds the block with 0 so a
-	 *                      newly created event needs no author action.
+	 * @param int  $event_id Event post ID. 0 resolves to the current/queried
+	 *                       post: the CPT template seeds the block with 0 so a
+	 *                       newly created event needs no author action.
+	 * @param bool $expanded Whether the progressive-disclosure form starts
+	 *                       open (true on single-event pages; false on cards).
 	 * @return string
 	 */
-	public static function render_rsvp_button( int $event_id ): string {
+	public static function render_rsvp_button( int $event_id, bool $expanded = false ): string {
 		/*
 		 * Resolve the template sentinel BEFORE get_post(): get_post( 0 )
 		 * silently falls back to the global post, which rendered a correct-
@@ -735,7 +737,7 @@ final class Render_Blocks {
 		// Directive-safe state: every data-wp-text/bind target must resolve in
 		// PHP too (the server processor replaces JS-only getters with null and
 		// wipes server-rendered content — DECISIONS.md #30).
-		$going_text = self::count_text( (int) $counts['going'], (int) $counts['waitlist'], $past );
+		$going_text = self::count_text( (int) $counts['going'], (int) $counts['waitlist'], $past, $capacity );
 
 		$context = array(
 			'eventId'      => $event_id,
@@ -878,7 +880,7 @@ final class Render_Blocks {
 			 * card ~800px tall and pushed the next row off-screen.
 			 */
 			?>
-			<details class="event-hub-rsvp__disclosure">
+			<details class="event-hub-rsvp__disclosure"<?php echo $expanded ? ' open' : ''; ?>>
 				<summary class="event-hub-rsvp__button event-hub-rsvp__button--toggle">
 					<span class="event-hub-rsvp__toggle-closed"><?php echo esc_html( $toggle_label ); ?></span>
 					<span class="event-hub-rsvp__toggle-open"><?php esc_html_e( 'Hide form', 'event-hub' ); ?></span>
@@ -1078,7 +1080,10 @@ final class Render_Blocks {
 			'venue'  => isset( $_GET['eh_venue'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['eh_venue'] ) ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only GET filter.
 		);
 
-		$events = self::upcoming_events( $per_page, '' !== $category_slug ? array( $category_slug ) : array(), $filters );
+		$get_limit = isset( $_GET['eh_limit'] ) ? absint( wp_unslash( (string) $_GET['eh_limit'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only pagination limit.
+		$limit     = $get_limit > 0 ? min( 50, max( $per_page, $get_limit ) ) : $per_page;
+
+		$events = self::upcoming_events( $limit, '' !== $category_slug ? array( $category_slug ) : array(), $filters );
 
 		$terms = get_terms(
 			array(
@@ -1149,6 +1154,8 @@ final class Render_Blocks {
 			);
 		}
 
+		$has_more = $total_count > $event_count && $event_count < 50;
+
 		$context = array(
 			'categories'   => array_map(
 				static fn( $term ): array => array(
@@ -1160,6 +1167,8 @@ final class Render_Blocks {
 			),
 			'selected'     => $category_slug,
 			'postsPerPage' => $per_page,
+			'limit'        => $limit,
+			'hasMore'      => $has_more,
 			'foundText'    => $found_text,
 			'search'       => $filters['search'],
 			'venue'        => $filters['venue'],
@@ -1257,6 +1266,17 @@ final class Render_Blocks {
 					echo 'list' === $layout ? self::render_row( $summary ) : self::render_card( $summary );
 				}
 				?>
+			</div>
+			<?php
+			$next_limit = min( 50, $limit + $per_page );
+			$more_url   = add_query_arg( 'eh_limit', $next_limit, $form_action );
+			?>
+			<div class="event-hub-event-list__more" data-wp-bind--hidden="!context.hasMore"<?php echo $has_more ? '' : ' hidden'; ?>>
+				<a
+					class="event-hub-event-list__more-button"
+					href="<?php echo esc_url( $more_url ); ?>"
+					data-wp-on--click="actions.loadMore"
+				><?php esc_html_e( 'Load more events', 'event-hub' ); ?></a>
 			</div>
 			<?php if ( $show_filters && 'grid' === $layout ) : ?>
 				<?php // Card skeleton for client-side filtering (filter.ts clones it); slot placeholders only, no live directives. ?>
@@ -2192,7 +2212,7 @@ final class Render_Blocks {
 			// the built-in form — new events need zero author action.
 			if ( ! has_block( 'event-hub/rsvp-button', $post ) ) {
 				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- render_rsvp_button() escapes internally.
-				echo self::render_rsvp_button( (int) $s['id'] );
+				echo self::render_rsvp_button( (int) $s['id'], true );
 			}
 			?>
 		</article>
@@ -2209,7 +2229,12 @@ final class Render_Blocks {
 	public static function render_rsvp_button_block( array $attributes ): string {
 		$event_id = isset( $attributes['eventId'] ) ? absint( $attributes['eventId'] ) : 0;
 
-		$markup = self::render_rsvp_button( $event_id );
+		// On a dedicated single-event page, open the RSVP form by default;
+		// keep cards/lists/archives collapsed behind the toggle CTA.
+		$resolved_id = $event_id > 0 ? $event_id : (int) get_queried_object_id();
+		$expanded    = is_singular( 'eh_event' ) && (int) get_queried_object_id() === $resolved_id;
+
+		$markup = self::render_rsvp_button( $event_id, $expanded );
 
 		if ( '' === $markup ) {
 			return '';
@@ -2372,14 +2397,18 @@ final class Render_Blocks {
 	}
 
 	/**
-	 * Builds the live count line ("X going · Y waitlisted").
+	 * Builds the live count line:
+	 * - Capacity set: "10 / 12 going · 2 left" (plus "· N seats waitlisted" when > 0).
+	 * - Capacity set & full: "12 / 12 going" (plus "· N seats waitlisted" when > 0).
+	 * - Unlimited: "10 going" (plus "· N seats waitlisted" when > 0).
 	 *
-	 * @param int  $going    Going count.
-	 * @param int  $waitlist Waitlist count.
-	 * @param bool $past     Past events with zero rows render no count line.
+	 * @param int      $going    Going seat count.
+	 * @param int      $waitlist Waitlist seat count.
+	 * @param bool     $past     Past events with zero rows render no count line.
+	 * @param int|null $capacity Event capacity, or null for unlimited.
 	 * @return string
 	 */
-	private static function count_text( int $going, int $waitlist, bool $past = false ): string {
+	private static function count_text( int $going, int $waitlist, bool $past = false, ?int $capacity = null ): string {
 		if ( $past && $going < 1 && $waitlist < 1 ) {
 			return '';
 		}
@@ -2391,18 +2420,47 @@ final class Render_Blocks {
 			);
 		}
 
-		return (string) sprintf(
-			/* translators: 1: number going, 2: number of waitlisted seats. */
-			_nx(
-				'%1$s going · %2$s seat waitlisted',
-				'%1$s going · %2$s seats waitlisted',
-				$waitlist,
-				'event count line',
-				'event-hub'
-			),
-			(string) number_format_i18n( $going ),
-			(string) number_format_i18n( $waitlist )
-		);
+		$parts = array();
+
+		if ( null !== $capacity ) {
+			$parts[] = sprintf(
+				/* translators: 1: booked seats, 2: total capacity. */
+				__( '%1$s / %2$s going', 'event-hub' ),
+				(string) number_format_i18n( $going ),
+				(string) number_format_i18n( $capacity )
+			);
+
+			$remaining = max( 0, $capacity - $going );
+
+			if ( $remaining > 0 && ! $past ) {
+				$parts[] = sprintf(
+					/* translators: %s: remaining seats. */
+					__( '%s left', 'event-hub' ),
+					(string) number_format_i18n( $remaining )
+				);
+			}
+		} else {
+			$parts[] = sprintf(
+				/* translators: %s: booked seats. */
+				__( '%s going', 'event-hub' ),
+				(string) number_format_i18n( $going )
+			);
+		}
+
+		if ( $waitlist > 0 ) {
+			$parts[] = sprintf(
+				/* translators: %s: number of waitlisted seats. */
+				_n(
+					'%s seat waitlisted',
+					'%s seats waitlisted',
+					$waitlist,
+					'event-hub'
+				),
+				(string) number_format_i18n( $waitlist )
+			);
+		}
+
+		return implode( ' · ', $parts );
 	}
 
 	/**
@@ -2847,18 +2905,16 @@ final class Render_Blocks {
 			'This event has already taken place.'       => __( 'This event has already taken place.', 'event-hub' ),
 			'Something went wrong — please try again.'  => __( 'Something went wrong — please try again.', 'event-hub' ),
 			'Could not load events — please try again.' => __( 'Could not load events — please try again.', 'event-hub' ),
-			/* translators: 1: number going, 2: number of waitlisted seats. */
-			'%1$s going · %2$s seat waitlisted'         => _x(
-				'%1$s going · %2$s seat waitlisted',
-				'event count line',
-				'event-hub'
-			),
-			/* translators: 1: number going, 2: number of waitlisted seats. */
-			'%1$s going · %2$s seats waitlisted'        => _x(
-				'%1$s going · %2$s seats waitlisted',
-				'event count line',
-				'event-hub'
-			),
+			/* translators: 1: booked seats, 2: total capacity. */
+			'%1$s / %2$s going'                         => __( '%1$s / %2$s going', 'event-hub' ),
+			/* translators: %s: remaining seats. */
+			'%s left'                                   => __( '%s left', 'event-hub' ),
+			/* translators: %s: booked seats. */
+			'%s going'                                  => __( '%s going', 'event-hub' ),
+			/* translators: %s: number of waitlisted seats. */
+			'%s seat waitlisted'                        => __( '%s seat waitlisted', 'event-hub' ),
+			/* translators: %s: number of waitlisted seats. */
+			'%s seats waitlisted'                       => __( '%s seats waitlisted', 'event-hub' ),
 			'Be the first to RSVP.'                     => __( 'Be the first to RSVP.', 'event-hub' ),
 			/* translators: %s: number of attendees. */
 			'%s person going'                           => __( '%s person going', 'event-hub' ),

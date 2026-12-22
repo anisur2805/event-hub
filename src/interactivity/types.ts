@@ -134,6 +134,10 @@ export interface ListContext {
 	selected: string;
 	/** Number of posts per page chosen in the editor (query cap). */
 	postsPerPage: number;
+	/** Currently requested display cap (grows when Load more is clicked). */
+	limit?: number;
+	/** True when more matching events exist beyond the current limit. */
+	hasMore?: boolean;
 	/** Live-region text announcing the filtered result count. */
 	foundText: string;
 	/** Keyword filter currently applied (mirrors eh_q). */
@@ -177,6 +181,7 @@ export interface EventHubStore {
 		copyManageLink: ( event: Event ) => Promise< void >;
 		filterCategory: ( event: Event ) => Generator< unknown, void, unknown >;
 		filterSubmit: ( event: Event ) => void;
+		loadMore: ( event: Event ) => Generator< unknown, void, unknown >;
 		calendarNav: ( event: Event ) => Generator< unknown, void, unknown >;
 	};
 }

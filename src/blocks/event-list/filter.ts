@@ -21,6 +21,7 @@ import {
 	translate as __,
 	choosePlural as _n,
 	interpolate as sprintf,
+	formatCountText,
 } from '../../interactivity/i18n';
 import {
 	type EventHubStore,
@@ -96,7 +97,9 @@ const { state } = store< EventHubStore >( 'event-hub', {
 			const region = select?.closest(
 				'[data-wp-interactive="event-hub"]'
 			);
-			yield* applyFilters( region, getContext< ListContext >() );
+			const ctx = getContext< ListContext >();
+			ctx.limit = ctx.postsPerPage || 6;
+			yield* applyFilters( region, ctx );
 		} ),
 		/**
 		 * Apply/search submit: with JS the native GET reload is swallowed
@@ -109,7 +112,35 @@ const { state } = store< EventHubStore >( 'event-hub', {
 			event.preventDefault();
 			const form = event.target as HTMLFormElement | null;
 			const region = form?.closest( '[data-wp-interactive="event-hub"]' );
-			yield* applyFilters( region, getContext< ListContext >() );
+			const ctx = getContext< ListContext >();
+			ctx.limit = ctx.postsPerPage || 6;
+			yield* applyFilters( region, ctx );
+		} ),
+		/**
+		 * Progressive "Load more" pagination: increments limit by one page
+		 * step and re-fetches via REST when the card template is available;
+		 * falls back to the native `?eh_limit=` link in list/no-filter modes.
+		 */
+		loadMore: withSyncEvent( function* (
+			event: Event
+		): Generator< unknown, void, unknown > {
+			const link =
+				event?.currentTarget instanceof HTMLAnchorElement
+					? event.currentTarget
+					: null;
+			const region = link?.closest( '[data-wp-interactive="event-hub"]' );
+			const hasTemplate = Boolean(
+				region?.querySelector( 'template[data-eh-card-tpl]' )
+			);
+			if ( ! hasTemplate ) {
+				return;
+			}
+
+			event.preventDefault();
+			const ctx = getContext< ListContext >();
+			const step = Math.max( ctx.postsPerPage || 6, 1 );
+			ctx.limit = Math.min( 50, ( ctx.limit || step ) + step );
+			yield* applyFilters( region, ctx );
 		} ),
 	},
 } );
@@ -138,7 +169,10 @@ function* applyFilters(
 	);
 
 	const params = new URLSearchParams();
-	const perPage = Math.min( Math.max( ctx.postsPerPage || 6, 1 ), 50 );
+	const perPage = Math.min(
+		Math.max( ctx.limit || ctx.postsPerPage || 6, 1 ),
+		50
+	);
 	params.set( 'perPage', String( perPage ) );
 
 	if ( form ) {
@@ -212,6 +246,8 @@ function* applyFilters(
 			Number.isFinite( total ) && total >= events.length
 				? total
 				: events.length;
+
+		ctx.hasMore = totalSafe > events.length && events.length < 50;
 
 		ctx.foundText =
 			totalSafe > events.length
@@ -471,24 +507,17 @@ function renderCard(
 		// the outer const (same event, same read).
 		const waitlist = event.counts?.waitlist ?? 0;
 		const isPast = 'past' === pillFor( event ).key;
+		const text = formatCountText(
+			going,
+			waitlist,
+			event.capacity ?? null,
+			isPast
+		);
 
-		if ( isPast && going < 1 && waitlist < 1 ) {
+		if ( '' === text ) {
 			count.remove();
-		} else if ( going < 1 && waitlist < 1 ) {
-			count.textContent = __( 'Be the first to RSVP.' );
 		} else {
-			// Waitlist counts SEATS (§2.3 parties can carry up to 10), so the
-			// wording says seats — "3 waitlisted" would misread as people.
-			count.textContent = sprintf(
-				/* translators: 1: number going, 2: number of waitlisted seats. */
-				_n(
-					'%1$s going · %2$s seat waitlisted',
-					'%1$s going · %2$s seats waitlisted',
-					waitlist
-				),
-				String( going ),
-				String( waitlist )
-			);
+			count.textContent = text;
 		}
 	}
 
