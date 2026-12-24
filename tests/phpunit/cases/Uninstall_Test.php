@@ -74,14 +74,18 @@ class Uninstall_Test extends WP_UnitTestCase {
 			update_post_meta( $event, $meta_key, '1' );
 		}
 
-		update_option( 'event_hub_db_version', '1.7.0' );
+		update_option( 'event_hub_db_version', '1.8.0' );
 		update_option( 'event_hub_confirmations', '1' );
 		update_option( 'event_hub_notifications', '1' );
 		update_option( 'event_hub_rewrite_version', '2' );
+		update_option( 'event_hub_email_copy', array( 'confirmation' => array( 'subject' => 'Hi', 'intro' => '' ) ) );
+		update_option( 'event_hub_webhook_url', 'https://example.org/hook' );
+		update_option( 'event_hub_webhook_secret', 'secret' );
 
 		wp_schedule_event( time() + 100, 'hourly', Migrations::CRON_HOOK );
 		wp_schedule_event( time() + 100, 'hourly', Series_Engine::CRON_HOOK );
 		wp_schedule_event( time() + 100, 'hourly', Reminders::CRON_HOOK );
+		wp_schedule_single_event( time() + 100, Webhooks::CRON_HOOK, array( 'delivery-uninstall-test' ) );
 
 		set_transient( 'eh_rl_deadbeef', 3, 600 );
 	}
@@ -135,6 +139,9 @@ class Uninstall_Test extends WP_UnitTestCase {
 		$this->assertFalse( get_option( 'event_hub_confirmations', false ) );
 		$this->assertFalse( get_option( 'event_hub_notifications', false ) );
 		$this->assertFalse( get_option( 'event_hub_rewrite_version', false ) );
+		$this->assertFalse( get_option( 'event_hub_email_copy', false ) );
+		$this->assertFalse( get_option( 'event_hub_webhook_url', false ) );
+		$this->assertFalse( get_option( 'event_hub_webhook_secret', false ) );
 
 		// All plugin posts deleted.
 		$this->assertSame(
@@ -175,6 +182,7 @@ class Uninstall_Test extends WP_UnitTestCase {
 		$this->assertFalse( wp_next_scheduled( Migrations::CRON_HOOK ) );
 		$this->assertFalse( wp_next_scheduled( Series_Engine::CRON_HOOK ) );
 		$this->assertFalse( wp_next_scheduled( Reminders::CRON_HOOK ) );
+		$this->assertFalse( wp_next_scheduled( Webhooks::CRON_HOOK, array( 'delivery-uninstall-test' ) ) );
 
 		// Rate-limit transients gone. Asserted at the ROW level: uninstall
 		// deletes via a raw $wpdb query (uninstall.php loads no plugin

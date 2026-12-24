@@ -13,9 +13,24 @@
 	min-width: 240px;
 }
 
+/* widefat fixed splits the table into equal columns (~150px here), narrower
+ * than the "Confirm promote" + "Cancel" pair (~210px). Without wrapping the
+ * pair overflowed the cell and Cancel spilled past the table edge, so the
+ * buttons wrap inside the actions column instead. */
 .event-hub-admin__confirm {
 	display: inline-flex;
+	flex-wrap: wrap;
 	gap: 0.5rem;
+	max-width: 100%;
+}
+
+/* Promote is blocked per-row (e.g. eh_capacity_full): the reason renders in
+ * the clicked row because the page-level notice sits above a long table. */
+.event-hub-admin__row-error {
+	display: block;
+	margin-block-start: 0.35rem;
+	color: #b32d2e;
+	font-size: 12px;
 }
 
 .event-hub-admin__pagination {
@@ -65,4 +80,23 @@
 	flex-direction: column;
 	gap: 0.75rem;
 	max-width: 640px;
+}
+
+.event-hub-admin__qr-scanner {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	max-width: 640px;
+	margin-top: 0.75rem;
+}
+
+.event-hub-admin__qr-video {
+	width: 100%;
+	max-width: 360px;
+	border-radius: 6px;
+	background: #111827;
+}
+
+.event-hub-admin__qr-video[hidden] {
+	display: none;
 }

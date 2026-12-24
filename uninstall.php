@@ -52,6 +52,14 @@ delete_option( 'event_hub_rewrite_version' );
 
 // Delete all eh_event posts (forcing deletion skips the trash). Children
 // (series occurrences) are eh_event posts too — deleted by the same sweep.
+// Register taxonomies minimally so wp_delete_post() and wp_delete_term()
+// can clean up term relationships and terms while the plugin is inactive.
+foreach ( array( 'eh_event_category', 'eh_event_tag' ) as $event_hub_taxonomy ) {
+	if ( ! taxonomy_exists( $event_hub_taxonomy ) ) {
+		register_taxonomy( $event_hub_taxonomy, 'eh_event' );
+	}
+}
+
 // Linked-entity posts (eh_venue / eh_organizer, ROADMAP 5.1) are deleted in
 // the same forced pass; their meta lands in the orphan sweep below.
 $event_hub_post_ids = get_posts(
@@ -112,7 +120,9 @@ foreach ( array( 'eh_event_category', 'eh_event_tag' ) as $event_hub_taxonomy ) 
 wp_clear_scheduled_hook( 'event_hub_series_tick' );
 wp_clear_scheduled_hook( 'event_hub_reminders_tick' );
 wp_clear_scheduled_hook( 'event_hub_migrate_cron' );
-wp_clear_scheduled_hook( 'event_hub_deliver_webhook' );
+// Webhook deliveries are scheduled with per-delivery args; wp_unschedule_hook
+// removes ALL instances regardless of args (wp_clear_scheduled_hook would skip them).
+wp_unschedule_hook( 'event_hub_deliver_webhook' );
 
 // Flush the ICS rewrite endpoint (and CPT rewrites) out of the stored rules;
 // core regenerates on the next request.

@@ -194,7 +194,7 @@ class Phase0_Fixes_Test extends WP_UnitTestCase {
 			'2099-05-01 18:00:00',
 			'2099-05-01 20:00:00',
 			'2',
-			array( 'going' => 2, 'waitlist' => 1, 'checkedIn' => 0 )
+			array( 'going' => 2, 'waitlist' => 1 )
 		);
 
 		$out = Render_Blocks::render_rsvp_button( $event_id );
@@ -237,7 +237,7 @@ class Phase0_Fixes_Test extends WP_UnitTestCase {
 		$out = Render_Blocks::render_rsvp_button( $attended );
 
 		$this->assertStringContainsString( 'This event has already taken place.', $out );
-		$this->assertStringContainsString( '2 going · 1 seat waitlisted', $out );
+		$this->assertStringContainsString( '2 / 40 going · 1 seat waitlisted', $out );
 		$this->assertStringNotContainsString( 'data-wp-interactive', $out );
 		$this->assertStringNotContainsString( 'event_hub_name', $out );
 		$this->assertStringNotContainsString( 'event-hub-rsvp__feedback', $out );
@@ -248,5 +248,79 @@ class Phase0_Fixes_Test extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'This event has already taken place.', $out2 );
 		$this->assertStringNotContainsString( 'event-hub-rsvp__count', $out2 );
+	}
+
+	/**
+	 * Single-event view expands the RSVP disclosure by default; archive/card
+	 * contexts keep it collapsed.
+	 */
+	public function test_single_event_rsvp_expanded_vs_card_collapsed(): void {
+		$event_id = self::make_event( '2099-06-01 18:00:00', '2099-06-01 20:00:00', '10' );
+
+		$collapsed = Render_Blocks::render_rsvp_button( $event_id, false );
+		$expanded  = Render_Blocks::render_rsvp_button( $event_id, true );
+
+		$this->assertStringContainsString( '<details class="event-hub-rsvp__disclosure">', $collapsed );
+		$this->assertStringContainsString( '<details class="event-hub-rsvp__disclosure" open>', $expanded );
+	}
+
+	/**
+	 * Upcoming count line renders capacity-aware strings: empty prompt,
+	 * booked / capacity + remaining, full, and unlimited.
+	 */
+	public function test_upcoming_count_text_capacity_variants(): void {
+		$zero = self::make_event( '2099-06-02 18:00:00', '2099-06-02 20:00:00', '10' );
+		$this->assertStringContainsString( 'Be the first to RSVP.', Render_Blocks::render_rsvp_button( $zero ) );
+
+		$open = self::make_event(
+			'2099-06-03 18:00:00',
+			'2099-06-03 20:00:00',
+			'10',
+			array( 'going' => 2, 'waitlist' => 0 )
+		);
+		$this->assertStringContainsString( '2 / 10 going · 8 left', Render_Blocks::render_rsvp_button( $open ) );
+
+		$full = self::make_event(
+			'2099-06-04 18:00:00',
+			'2099-06-04 20:00:00',
+			'2',
+			array( 'going' => 2, 'waitlist' => 0 )
+		);
+		$full_html = Render_Blocks::render_rsvp_button( $full );
+		$this->assertStringContainsString( '2 / 2 going', $full_html );
+		$this->assertStringNotContainsString( ' left', $full_html );
+
+		$unlimited = self::make_event(
+			'2099-06-05 18:00:00',
+			'2099-06-05 20:00:00',
+			'',
+			array( 'going' => 2, 'waitlist' => 0 )
+		);
+		$unlim_html = Render_Blocks::render_rsvp_button( $unlimited );
+		$this->assertStringContainsString( '2 going', $unlim_html );
+		$this->assertStringNotContainsString( ' / ', $unlim_html );
+	}
+
+	/**
+	 * Event list Load More button appears when more events exist and honors
+	 * the ?eh_limit= query parameter for no-JS pagination.
+	 */
+	public function test_event_list_load_more_pagination(): void {
+		self::make_event( '2099-07-01 18:00:00', '2099-07-01 20:00:00', '10' );
+		self::make_event( '2099-07-02 18:00:00', '2099-07-02 20:00:00', '10' );
+		self::make_event( '2099-07-03 18:00:00', '2099-07-03 20:00:00', '10' );
+
+		unset( $_GET['eh_limit'] );
+		$page1 = Render_Blocks::render_event_list_block( array( 'postsPerPage' => 2, 'showFilters' => false ) );
+		$this->assertStringContainsString( 'Load more events', $page1 );
+		$this->assertStringContainsString( 'eh_limit=4', $page1 );
+		$this->assertSame( 2, substr_count( $page1, '<article class="event-hub-card"' ) );
+
+		$_GET['eh_limit'] = '3';
+		$page2            = Render_Blocks::render_event_list_block( array( 'postsPerPage' => 2, 'showFilters' => false ) );
+		unset( $_GET['eh_limit'] );
+
+		$this->assertSame( 3, substr_count( $page2, '<article class="event-hub-card"' ) );
+		$this->assertMatchesRegularExpression( '/<div class="event-hub-event-list__more"[^>]*hidden>/', $page2 );
 	}
 }

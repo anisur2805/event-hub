@@ -515,7 +515,7 @@ function renderCard(
 		);
 
 		if ( '' === text ) {
-			count.remove();
+			( count.closest( '.event-hub-rsvp__count' ) ?? count ).remove();
 		} else {
 			count.textContent = text;
 		}

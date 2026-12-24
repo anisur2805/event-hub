@@ -364,6 +364,14 @@ class Venue_Organizer_Test extends WP_UnitTestCase {
 		$ids      = array_column( $filtered, 'id' );
 		$this->assertContains( $tagged, $ids );
 		$this->assertNotContains( $plain, $ids );
+
+		$req = new \WP_REST_Request( 'GET', '/event-hub/v1/events' );
+		$req->set_param( 'tags', 'workshop' );
+		$res = rest_get_server()->dispatch( $req );
+		$this->assertSame( 200, $res->get_status() );
+		$rest_ids = array_column( $res->get_data(), 'id' );
+		$this->assertContains( $tagged, $rest_ids );
+		$this->assertNotContains( $plain, $rest_ids );
 	}
 
 	/**
@@ -420,5 +428,15 @@ class Venue_Organizer_Test extends WP_UnitTestCase {
 		$this->assertSame( '', get_post_meta( $venue_id, 'eh_venue_directions_url', true ) );
 
 		unset( $_POST['event_hub_venue_directions_url'], $_POST['event_hub_venue_directions_nonce'] );
+	}
+
+	/**
+	 * Cleans up superglobals touched by metabox tests even on failure.
+	 *
+	 * @return void
+	 */
+	public function tear_down(): void {
+		unset( $_POST['event_hub_venue_directions_url'], $_POST['event_hub_venue_directions_nonce'] );
+		parent::tear_down();
 	}
 }

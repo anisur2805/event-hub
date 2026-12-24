@@ -323,6 +323,28 @@ final class Rest_Controller {
 
 		register_rest_route(
 			self::NAMESPACE_V1,
+			'/events/(?P<id>[0-9]+)/check-in/qr',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'check_in_by_qr' ),
+				'permission_callback' => array( $this, 'admin_permission' ),
+				'args'                => array(
+					'id'   => array(
+						'required'          => true,
+						'type'              => 'integer',
+						'sanitize_callback' => static fn ( $value ): int => absint( $value ),
+					),
+					'code' => array(
+						'required'          => true,
+						'type'              => 'string',
+						'sanitize_callback' => static fn ( $value ): string => (string) sanitize_text_field( (string) $value ),
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE_V1,
 			'/events/(?P<id>[0-9]+)/check-in',
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -1119,6 +1141,61 @@ final class Rest_Controller {
 				'sent'    => $sent,
 				'skipped' => $skipped,
 				'total'   => $total,
+			),
+			200
+		);
+	}
+
+	/**
+	 * POST /events/{id}/check-in/qr (UF-06). Resolves an opaque `checkin_code`
+	 * (`eh1:<24-hex>` or `<24-hex>`) scoped to the event — NEVER matches
+	 * `manage_token`. Rejects waitlisted guests with 409 `eh_not_going`, and
+	 * reports repeat scans with `alreadyCheckedIn: true` without overwriting
+	 * the original timestamp.
+	 *
+	 * @param WP_REST_Request $request Incoming request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function check_in_by_qr( WP_REST_Request $request ) {
+		$params   = $this->request_params( $request );
+		$event_id = absint( $params['id'] ?? 0 );
+		$event    = 0 !== $event_id ? get_post( $event_id ) : null;
+
+		if ( ! $event instanceof \WP_Post || 'eh_event' !== $event->post_type ) {
+			return new WP_Error( 'eh_event_not_found', __( 'No such published event.', 'event-hub' ), array( 'status' => 404 ) );
+		}
+
+		$raw_code = is_string( $params['code'] ?? null ) ? (string) $params['code'] : '';
+
+		if ( '' === trim( $raw_code ) ) {
+			return new WP_Error( 'eh_missing_code', __( 'A check-in code is required.', 'event-hub' ), array( 'status' => 400 ) );
+		}
+
+		$row = $this->repository->find_by_checkin_code( $raw_code, $event_id );
+
+		if ( null === $row ) {
+			return new WP_Error( 'eh_code_not_found', __( 'No attendee matches that check-in code for this event.', 'event-hub' ), array( 'status' => 404 ) );
+		}
+
+		if ( 'going' !== ( $row['status'] ?? '' ) ) {
+			return new WP_Error( 'eh_not_going', __( 'This attendee is on the waitlist, not confirmed.', 'event-hub' ), array( 'status' => 409 ) );
+		}
+
+		$outcome = $this->repository->check_in_once( (int) $row['id'] );
+
+		if ( $outcome instanceof WP_Error ) {
+			return $outcome;
+		}
+
+		if ( null === $outcome['row'] ) {
+			return new WP_Error( 'eh_rsvp_not_found', __( 'No RSVP found with that ID.', 'event-hub' ), array( 'status' => 404 ) );
+		}
+
+		return new WP_REST_Response(
+			array(
+				'checkedIn'        => true,
+				'alreadyCheckedIn' => $outcome['already_checked_in'],
+				'rsvp'             => $this->serialize_private( $outcome['row'] ),
 			),
 			200
 		);

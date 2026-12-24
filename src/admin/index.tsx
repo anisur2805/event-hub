@@ -23,6 +23,7 @@ import {
 	type RsvpsResponse,
 	type StatusFilter,
 } from './types';
+import { QrScanner } from './qr-scanner';
 import './styles/admin.scss';
 
 const PER_PAGE = 50;
@@ -50,6 +51,13 @@ function AdminApp(): ReactElement {
 	// Two-step confirm for manual promotion, separate from the delete
 	// confirm so the two destructive-ish verbs never render open at once.
 	const [ promotingId, setPromotingId ] = useState< number | null >( null );
+	// Per-row promote failure (e.g. eh_capacity_full on a full event). The
+	// page-level notice renders above the toolbar and is off-screen on a long
+	// list, so the reason also shows inline in the row that was clicked.
+	const [ promoteError, setPromoteError ] = useState< {
+		id: number;
+		message: string;
+	} | null >( null );
 	// §5B admin compose: collapsed by default; sending is two-step like the
 	// destructive verbs (a broadcast cannot be unsent).
 	const [ composeOpen, setComposeOpen ] = useState( false );
@@ -73,6 +81,8 @@ function AdminApp(): ReactElement {
 		ok: boolean;
 		text: string;
 	} | null >( null );
+	// UF-06 QR check-in scanner panel.
+	const [ qrOpen, setQrOpen ] = useState( false );
 
 	// No boot data: render a terminal error (PHP failed to inline it).
 	if ( ! boot ) {
@@ -97,6 +107,7 @@ function AdminApp(): ReactElement {
 			setError( null );
 			setConfirmingId( null );
 			setPromotingId( null );
+			setPromoteError( null );
 			setLoading( false );
 			return;
 		}
@@ -106,6 +117,7 @@ function AdminApp(): ReactElement {
 		setError( null );
 		setConfirmingId( null );
 		setPromotingId( null );
+		setPromoteError( null );
 
 		const params = new URLSearchParams( {
 			eventId: String( eventId ),
@@ -269,6 +281,7 @@ function AdminApp(): ReactElement {
 	// the list is not status-sorted beyond the server's ASC id order).
 	const promoteRsvp = async ( id: number ): Promise< void > => {
 		setError( null );
+		setPromoteError( null );
 		try {
 			const response = await fetch(
 				`${ boot.restUrl }event-hub/v1/rsvps/${ id }/promote`,
@@ -286,37 +299,58 @@ function AdminApp(): ReactElement {
 				return;
 			}
 			if ( ! response.ok ) {
-				// eh_capacity_full ("No free seat…") and eh_busy carry the
-				// server's exact message; prefer it over a generic string.
+				// eh_capacity_full ("This event is fully booked.") and eh_busy
+				// carry the server's exact message; prefer it over a generic
+				// string, and show it in the row so a blocked promote is never
+				// a silent no-op.
 				const body = ( await response.json().catch( () => null ) ) as {
 					message?: string;
 				} | null;
-				setError(
-					body?.message && '' !== body.message
-						? body.message
-						: __(
-								'Could not promote the RSVP — please try again.',
-								'event-hub'
-							)
-				);
+				setPromoteError( {
+					id,
+					message:
+						body?.message && '' !== body.message
+							? body.message
+							: __(
+									'Could not promote the RSVP — please try again.',
+									'event-hub'
+								),
+				} );
+				// Collapse the confirm pair back to the single Promote button;
+				// the inline reason explains why nothing was let in.
+				setPromotingId( null );
 				return;
 			}
 			setConfirmingId( null );
 			setPromotingId( null );
+			const data = ( await response.json().catch( () => null ) ) as {
+				rsvp?: RsvpRow;
+			} | null;
 			// Status-filtered view: the row left the waitlist set.
 			if ( 'waitlist' === status ) {
 				setRows( ( current ) =>
 					current.filter( ( row ) => row.id !== id )
 				);
 				setTotal( ( current ) => Math.max( 0, current - 1 ) );
+			} else if ( data?.rsvp ) {
+				// All view: keep the row but show its new going status (the
+				// server echoes the promoted row; without this the list kept
+				// rendering the stale waitlist row and Promote button).
+				setRows( ( current ) =>
+					current.map( ( row ) =>
+						row.id === id ? ( data.rsvp ?? row ) : row
+					)
+				);
 			}
 		} catch {
-			setError(
-				__(
+			setPromoteError( {
+				id,
+				message: __(
 					'Could not promote the RSVP — please try again.',
 					'event-hub'
-				)
-			);
+				),
+			} );
+			setPromotingId( null );
 		}
 	};
 
@@ -515,7 +549,7 @@ function AdminApp(): ReactElement {
 				</Button>
 			</div>
 
-			{ eventId && (
+			{ eventId > 0 && (
 				<div className="event-hub-admin__compose">
 					<Button
 						variant="tertiary"
@@ -625,7 +659,7 @@ function AdminApp(): ReactElement {
 				</div>
 			) }
 
-			{ eventId && (
+			{ eventId > 0 && (
 				<div className="event-hub-admin__checkin">
 					<Button
 						variant="tertiary"
@@ -639,6 +673,30 @@ function AdminApp(): ReactElement {
 							? __( 'Hide check-in form', 'event-hub' )
 							: __( 'Check in by phone', 'event-hub' ) }
 					</Button>
+					<Button
+						variant="tertiary"
+						aria-expanded={ qrOpen }
+						onClick={ () => setQrOpen( ! qrOpen ) }
+					>
+						{ qrOpen
+							? __( 'Hide QR scanner', 'event-hub' )
+							: __( 'Scan QR / code', 'event-hub' ) }
+					</Button>
+					{ qrOpen && (
+						<QrScanner
+							key={ eventId }
+							restUrl={ boot.restUrl }
+							nonce={ boot.nonce }
+							eventId={ eventId }
+							onCheckedIn={ ( updated ) => {
+								setRows( ( prev ) =>
+									prev.map( ( r ) =>
+										r.id === updated.id ? updated : r
+									)
+								);
+							} }
+						/>
+					) }
 					{ checkInOpen && (
 						<div className="event-hub-admin__checkin-form">
 							<TextControl
@@ -713,14 +771,14 @@ function AdminApp(): ReactElement {
 								</td>
 							</tr>
 						) }
-						{ eventId && rows.length === 0 && (
+						{ eventId > 0 && rows.length === 0 && (
 							<tr>
 								<td colSpan={ 7 }>
 									{ __( 'No RSVPs yet.', 'event-hub' ) }
 								</td>
 							</tr>
 						) }
-						{ eventId &&
+						{ eventId > 0 &&
 							rows.map( ( row ) => (
 								<tr key={ row.id }>
 									<td>
@@ -859,6 +917,14 @@ function AdminApp(): ReactElement {
 												{ __( 'Delete', 'event-hub' ) }
 											</Button>
 										) }
+										{ promoteError?.id === row.id && (
+											<span
+												className="event-hub-admin__row-error"
+												role="alert"
+											>
+												{ promoteError.message }
+											</span>
+										) }
 									</td>
 								</tr>
 							) ) }
@@ -866,7 +932,7 @@ function AdminApp(): ReactElement {
 				</table>
 			) }
 
-			{ eventId && totalPages > 1 && (
+			{ eventId > 0 && totalPages > 1 && (
 				<div className="event-hub-admin__pagination">
 					<Button
 						variant="secondary"

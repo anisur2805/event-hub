@@ -70,7 +70,8 @@ final class Manage_Page {
 			return $template;
 		}
 
-		$row = '' !== $token ? ( new Rsvp_Repository() )->find_by_token( $token ) : null;
+		$repo = new Rsvp_Repository();
+		$row  = '' !== $token ? $repo->find_by_token( $token ) : null;
 
 		status_header( 200 );
 		nocache_headers();
@@ -91,8 +92,15 @@ final class Manage_Page {
 		// 5A.2: FIFO waitlist position for the status line (0 when the row is
 		// going or missing — the template shows the plain status then).
 		$event_hub_position = ( null !== $row && isset( $event_hub_row['id'] ) )
-			? ( new Rsvp_Repository() )->waitlist_position( (int) $event_hub_row['id'] )
+			? $repo->waitlist_position( (int) $event_hub_row['id'] )
 			: 0;
+
+		// UF-06: check-in QR pass is rendered for confirmed ('going') rows
+		// only — lazily mints a code for legacy pre-1.8.0 rows. Never uses
+		// manage_token (which can cancel bookings, T16).
+		$event_hub_checkin_code = ( null !== $row && 'going' === ( $row['status'] ?? '' ) && isset( $row['id'] ) )
+			? $repo->ensure_checkin_code( (int) $row['id'] )
+			: '';
 
 		// Style the page on the plugin's card vocabulary (redesign): the
 		// shared sheet is registered by register_front_styles() on

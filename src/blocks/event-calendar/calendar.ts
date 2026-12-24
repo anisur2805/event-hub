@@ -10,8 +10,11 @@
  * `data-wp-router-region` in the response — one render code path (PHP), no
  * client grid rebuild, no REST surface change.
  */
-import { store, withSyncEvent } from '@wordpress/interactivity';
-import { type EventHubStore } from '../../interactivity/types';
+import { getContext, store, withSyncEvent } from '@wordpress/interactivity';
+import {
+	type CalendarContext,
+	type EventHubStore,
+} from '../../interactivity/types';
 
 const { state } = store< EventHubStore >( 'event-hub', {
 	actions: {
@@ -34,14 +37,21 @@ const { state } = store< EventHubStore >( 'event-hub', {
 				return;
 			}
 
-			const router = ( yield import(
-				/* webpackChunkName: "interactivity-router" */
-				'@wordpress/interactivity-router'
-			) ) as {
-				actions: { navigate: ( url: string ) => Promise< void > };
-			};
+			const context = getContext< CalendarContext >();
+			context.busy = true;
 
-			yield router.actions.navigate( link.href );
+			try {
+				const router = ( yield import(
+					/* webpackChunkName: "interactivity-router" */
+					'@wordpress/interactivity-router'
+				) ) as {
+					actions: { navigate: ( url: string ) => Promise< void > };
+				};
+
+				yield router.actions.navigate( link.href );
+			} finally {
+				context.busy = false;
+			}
 		} ),
 	},
 } );

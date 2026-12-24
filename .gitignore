@@ -7,3 +7,4 @@ test-results/
 playwright-report/
 .phpunit.result.cache
 package-lock.json.bak
+.DS_Store

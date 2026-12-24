@@ -1295,7 +1295,7 @@ final class Render_Blocks {
 								<p class="event-hub-card__online" data-eh-slot="online" hidden></p>
 								<p class="event-hub-card__excerpt" data-eh-slot="excerpt"></p>
 								<p class="event-hub-card__categories" data-eh-slot="categories"></p>
-								<div class="event-hub-card__progress" role="progressbar"><span class="event-hub-card__progress-fill" data-eh-slot="barfill"></span></div>
+								<div class="event-hub-card__progress" role="progressbar" aria-valuemin="0"><span class="event-hub-card__progress-fill" data-eh-slot="barfill"></span></div>
 								<p class="event-hub-rsvp__count"><span data-eh-slot="count"></span></p>
 								<p class="event-hub-card__details"><a data-eh-slot="link" href="#"><?php esc_html_e( 'View details', 'event-hub' ); ?></a></p>
 							</div>
@@ -1356,11 +1356,10 @@ final class Render_Blocks {
 	 * @return array<int,array<string,mixed>> summary() shapes, start ASC.
 	 */
 	public static function calendar_window_events( string $win_start_day, string $win_end_day ): array {
-		$offset     = (int) ( get_option( 'gmt_offset' ) * HOUR_IN_SECONDS );
 		$start_ts   = gmmktime( 0, 0, 0, (int) substr( $win_start_day, 5, 2 ), (int) substr( $win_start_day, 8, 2 ), (int) substr( $win_start_day, 0, 4 ) );
 		$end_ts     = gmmktime( 23, 59, 59, (int) substr( $win_end_day, 5, 2 ), (int) substr( $win_end_day, 8, 2 ), (int) substr( $win_end_day, 0, 4 ) );
-		$after_sql  = gmdate( 'Y-m-d H:i:s', $start_ts + $offset - DAY_IN_SECONDS );
-		$before_sql = gmdate( 'Y-m-d H:i:s', $end_ts + $offset + DAY_IN_SECONDS );
+		$after_sql  = gmdate( 'Y-m-d H:i:s', $start_ts - DAY_IN_SECONDS );
+		$before_sql = gmdate( 'Y-m-d H:i:s', $end_ts + DAY_IN_SECONDS );
 
 		/**
 		 * Filters the maximum number of events loaded per calendar window (UF-03).
@@ -1642,17 +1641,21 @@ final class Render_Blocks {
 			$events     = self::calendar_window_events( $win_start, $win_end );
 			$by_date    = self::expand_events_by_date( $events, $win_start, $win_end );
 
+			$prev_dt    = $week_start->modify( '-7 day' );
+			$next_dt    = $week_start->modify( '+7 day' );
 			$prev_url   = add_query_arg(
 				array(
-					'eh_view' => 'week',
-					'eh_date' => $week_start->modify( '-7 day' )->format( 'Y-m-d' ),
+					'eh_view'  => 'week',
+					'eh_date'  => $prev_dt->format( 'Y-m-d' ),
+					'eh_month' => $prev_dt->format( 'Y-m' ),
 				),
 				$base_url
 			);
 			$next_url   = add_query_arg(
 				array(
-					'eh_view' => 'week',
-					'eh_date' => $week_start->modify( '+7 day' )->format( 'Y-m-d' ),
+					'eh_view'  => 'week',
+					'eh_date'  => $next_dt->format( 'Y-m-d' ),
+					'eh_month' => $next_dt->format( 'Y-m' ),
 				),
 				$base_url
 			);
@@ -1675,17 +1678,21 @@ final class Render_Blocks {
 			$events  = self::calendar_window_events( $win_day, $win_day );
 			$by_date = array();
 
+			$prev_dt    = $day_dt->modify( '-1 day' );
+			$next_dt    = $day_dt->modify( '+1 day' );
 			$prev_url   = add_query_arg(
 				array(
-					'eh_view' => 'day',
-					'eh_date' => $day_dt->modify( '-1 day' )->format( 'Y-m-d' ),
+					'eh_view'  => 'day',
+					'eh_date'  => $prev_dt->format( 'Y-m-d' ),
+					'eh_month' => $prev_dt->format( 'Y-m' ),
 				),
 				$base_url
 			);
 			$next_url   = add_query_arg(
 				array(
-					'eh_view' => 'day',
-					'eh_date' => $day_dt->modify( '+1 day' )->format( 'Y-m-d' ),
+					'eh_view'  => 'day',
+					'eh_date'  => $next_dt->format( 'Y-m-d' ),
+					'eh_month' => $next_dt->format( 'Y-m' ),
 				),
 				$base_url
 			);
@@ -1891,7 +1898,7 @@ final class Render_Blocks {
 
 								printf( '<td class="%s">', esc_attr( $classes ) );
 								printf(
-									'<span class="event-hub-calendar__daynum" aria-hidden="true">%s</span>',
+									'<span class="event-hub-calendar__daynum">%s</span>',
 									esc_html( (string) number_format_i18n( $day ) )
 								);
 

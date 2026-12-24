@@ -475,4 +475,30 @@ class Calendar_Block_Test extends WP_UnitTestCase {
 
 		$this->assertCount( 2, $events );
 	}
+
+	/**
+	 * Week/Day navigation links include eh_month matching the target date so
+	 * switching back to Month/List stays on the navigated month.
+	 *
+	 * @return void
+	 */
+	public function test_week_nav_preserves_target_month(): void {
+		$_GET['eh_view'] = 'week';
+		$_GET['eh_date'] = '2027-02-01';
+		$html            = Render_Blocks::render_calendar_block( array() );
+		unset( $_GET['eh_view'], $_GET['eh_date'] );
+
+		$this->assertStringContainsString( 'eh_month=2027-01', $html );
+	}
+
+	/**
+	 * Cleans up GET params and filters touched by calendar tests.
+	 *
+	 * @return void
+	 */
+	public function tear_down(): void {
+		unset( $_GET['eh_month'], $_GET['eh_view'], $_GET['eh_date'] );
+		remove_all_filters( 'event_hub_calendar_max_events' );
+		parent::tear_down();
+	}
 }

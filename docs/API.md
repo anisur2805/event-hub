@@ -146,6 +146,12 @@ addresses (honest counts).
 Errors: `400 eh_missing_message` (empty/whitespace subject or body); `404
 eh_event_not_found`; `403 rest_forbidden`.
 
+### POST `/event-hub/v1/events/{id}/check-in/qr` — capability `edit_others_posts` (UF-06 QR scanner)
+
+Body: `{ "code": string (required: `EH1:<24-hex>` or `<24-hex>`, case-insensitive) }`. Resolves the opaque `checkin_code` column scoped to the event (never matches `manage_token`). Rejects waitlisted guests with `409 eh_not_going`. Success `200`: `{ "checkedIn": true, "alreadyCheckedIn": bool, "rsvp": { …admin-gated row shape… } }` — repeat scans warn via `alreadyCheckedIn: true` without overwriting `checkedInAt`.
+
+Errors: `400 eh_missing_code`; `404 eh_code_not_found`; `409 eh_not_going`; `404 eh_event_not_found`; `403 rest_forbidden`.
+
 ### POST `/event-hub/v1/events/{id}/check-in` — capability `edit_others_posts` (§5B phone check-in desk)
 
 Body: `{ "phone": string (required, non-empty) }`. Resolves the number

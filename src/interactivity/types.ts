@@ -19,10 +19,15 @@ export interface EventSummary {
 	start: string;
 	end: string;
 	venue: string;
+	venueUrl?: string;
+	organizer?: string;
+	organizerUrl?: string;
 	capacity: number | null;
 	counts: { going: number; waitlist: number };
 	categories: string[];
 	categoryNames: string[];
+	tags?: string[];
+	tagNames?: string[];
 	rsvpOpen: boolean;
 	/** Event status ('' = scheduled; 'cancelled' | 'postponed'), ROADMAP 5.3. */
 	status: string;
@@ -176,8 +181,8 @@ export interface EventHubStore {
 		setGuests: ( event: Event ) => void;
 		setPhone: ( event: Event ) => void;
 		setNote: ( event: Event ) => void;
-		rsvpGoing: () => Generator< unknown, void, unknown >;
-		rsvpWaitlist: () => Generator< unknown, void, unknown >;
+		rsvpGoing: ( event: Event ) => Generator< unknown, void, unknown >;
+		rsvpWaitlist: ( event: Event ) => Generator< unknown, void, unknown >;
 		copyManageLink: ( event: Event ) => Promise< void >;
 		filterCategory: ( event: Event ) => Generator< unknown, void, unknown >;
 		filterSubmit: ( event: Event ) => void;

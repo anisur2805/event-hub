@@ -512,4 +512,38 @@ class Seats_Test extends WP_UnitTestCase {
 		$counts = ( new Rsvp_Repository() )->counts( $this->event_id );
 		self::assertSame( 6, $counts['going'] );
 	}
+
+	/**
+	 * REST endpoint clamps guests = 0 to 1 seat and normalizes negative
+	 * integers via absint() before clamping to [1, 10].
+	 */
+	public function test_rest_guests_lower_bound_clamps_to_one(): void {
+		wp_set_current_user( 0 );
+		$token = Form_Guard::issue_token( $this->event_id, time() - 10 );
+
+		foreach (
+			array(
+				array( 0, 1 ),
+				array( -5, 5 ),
+			) as $idx => list( $raw_guests, $expected_guests )
+		) {
+			$req = new \WP_REST_Request( 'POST', '/event-hub/v1/rsvp' );
+			$req->set_header( 'Content-Type', 'application/json' );
+			$req->set_body(
+				(string) wp_json_encode(
+					array(
+						'eventId'   => $this->event_id,
+						'name'      => 'Clamp Guest ' . $idx,
+						'email'     => 'clamp-' . $idx . '-' . $this->email_tag . '@example.org',
+						'status'    => 'going',
+						'guests'    => $raw_guests,
+						'formToken' => $token,
+					)
+				)
+			);
+			$res = rest_get_server()->dispatch( $req );
+			self::assertSame( 201, $res->get_status() );
+			self::assertSame( $expected_guests, $res->get_data()['rsvp']['guests'] );
+		}
+	}
 }

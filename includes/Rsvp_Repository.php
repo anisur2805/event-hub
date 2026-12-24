@@ -194,16 +194,18 @@ final class Rsvp_Repository {
 		 * `going` rows insert only when booked SEATS + this row's guests stay
 		 * within capacity (UF-01, superseding DECISIONS #41's overbook tradeoff).
 		 */
-		// The manage-token hash is server-generated (random_bytes), not user
-		// input; it rides the same prepared statement as the row values.
-		$raw_token  = bin2hex( random_bytes( 32 ) );
-		$token_hash = hash( 'sha256', $raw_token );
+		// The manage-token hash and check-in code are server-generated
+		// (random_bytes), never derived from each other: checkin_code grants
+		// organizer check-in lookup only, never booking cancellation (UF-06).
+		$raw_token    = bin2hex( random_bytes( 32 ) );
+		$token_hash   = hash( 'sha256', $raw_token );
+		$checkin_code = bin2hex( random_bytes( 12 ) );
 
 		// Assemble the statement first; phpcs:ignore below sits on the query
 		// line that holds the $table variable (value from $wpdb->prefix, never
 		// user input). All values remain placeholders.
-		$insert_query = 'INSERT INTO ' . $table . " (event_id, name, email, status, guests, created_at, manage_token, phone, attendee_note)
-			SELECT %d, %s, %s, %s, %d, %s, %s, NULLIF( %s, '' ), NULLIF( %s, '' ) FROM DUAL
+		$insert_query = 'INSERT INTO ' . $table . " (event_id, name, email, status, guests, created_at, manage_token, checkin_code, phone, attendee_note)
+			SELECT %d, %s, %s, %s, %d, %s, %s, %s, NULLIF( %s, '' ), NULLIF( %s, '' ) FROM DUAL
 			WHERE %s = 'waitlist'
 			   OR ( (SELECT COALESCE( SUM( guests ), 0 ) FROM " . $table . " WHERE event_id = %d AND status = 'going') + %d
 			        <= COALESCE( (SELECT CAST(m.meta_value AS UNSIGNED) FROM {$wpdb->postmeta} m
@@ -219,6 +221,7 @@ final class Rsvp_Repository {
 			$guests,
 			current_time( 'mysql' ),
 			$token_hash,
+			$checkin_code,
 			$phone,
 			$note,
 			$status,
@@ -753,6 +756,43 @@ final class Rsvp_Repository {
 	}
 
 	/**
+	 * Atomically checks in an RSVP only if not already checked in (UF-06).
+	 * Eliminates the TOCTOU double-scan race between simultaneous door scanners.
+	 *
+	 * @param int $id RSVP row ID.
+	 * @return array{row:array<string,mixed>|null,already_checked_in:bool}|WP_Error
+	 */
+	public function check_in_once( int $id ) {
+		global $wpdb;
+
+		$table = $this->table();
+		$now   = current_time( 'mysql' );
+		$query = "UPDATE {$table} SET checked_in_at = %s WHERE id = %d AND checked_in_at IS NULL";
+
+		$suppress = $wpdb->suppress_errors( true );
+
+		try {
+			$updated = (int) $wpdb->query(
+				$wpdb->prepare( $query, $now, $id ) // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- $table from $wpdb->prefix.
+			);
+			$db_err  = (string) $wpdb->last_error;
+		} finally {
+			$wpdb->suppress_errors( $suppress );
+		}
+
+		if ( 0 === $updated && '' !== $db_err ) {
+			return new WP_Error( 'eh_db_error', __( 'The check-in could not be saved due to a database error.', 'event-hub' ), array( 'status' => 500 ) );
+		}
+
+		$row = $this->get( $id );
+
+		return array(
+			'row'                => $row,
+			'already_checked_in' => 0 === $updated && null !== $row,
+		);
+	}
+
+	/**
 	 * Sets or clears an RSVP's check-in timestamp (ROADMAP §2.2).
 	 *
 	 * Plain single-column UPDATE by primary key. No advisory lock and no
@@ -1037,6 +1077,7 @@ final class Rsvp_Repository {
 			SET name = %s,
 				email = %s,
 				manage_token = NULL,
+				checkin_code = NULL,
 				phone = NULL,
 				attendee_note = NULL,
 				reminded_at = COALESCE( reminded_at, %s ),
@@ -1245,7 +1286,102 @@ final class Rsvp_Repository {
 	}
 
 	/**
-	 * Resolves a raw manage token to its row (DECISIONS #39). The DB stores
+	 * Normalizes a QR check-in code (accepts optional `eh1:` prefix, case-
+	 * insensitive; returns lowercase 24-hex or '' when invalid).
+	 *
+	 * @param string $raw Raw input from QR scanner or manual entry.
+	 * @return string
+	 */
+	public static function normalize_checkin_code( string $raw ): string {
+		$candidate = strtolower( trim( $raw ) );
+
+		if ( str_starts_with( $candidate, 'eh1:' ) ) {
+			$candidate = substr( $candidate, 4 );
+		}
+
+		if ( 24 !== strlen( $candidate ) || ! ctype_xdigit( $candidate ) ) {
+			return '';
+		}
+
+		return $candidate;
+	}
+
+	/**
+	 * Looks up an RSVP by its QR check-in code (UF-06). Deliberately NEVER
+	 * matches `manage_token` (64-hex bearer credential) — only the opaque
+	 * 24-hex `checkin_code` column.
+	 *
+	 * @param string   $raw_code Raw code (`eh1:<24-hex>` or `<24-hex>`).
+	 * @param int|null $event_id Optional event scope.
+	 * @return array<string,mixed>|null Normalized row or null.
+	 */
+	public function find_by_checkin_code( string $raw_code, ?int $event_id = null ): ?array {
+		global $wpdb;
+
+		$code = self::normalize_checkin_code( $raw_code );
+
+		if ( '' === $code ) {
+			return null;
+		}
+
+		$table = $this->table();
+
+		if ( null !== $event_id && $event_id > 0 ) {
+			$query = "SELECT * FROM {$table} WHERE checkin_code = %s AND event_id = %d LIMIT 1";
+			$row   = $wpdb->get_row(
+				$wpdb->prepare( $query, $code, $event_id ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- $table from $wpdb->prefix.
+				ARRAY_A
+			);
+		} else {
+			$query = "SELECT * FROM {$table} WHERE checkin_code = %s LIMIT 1";
+			$row   = $wpdb->get_row(
+				$wpdb->prepare( $query, $code ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- $table from $wpdb->prefix.
+				ARRAY_A
+			);
+		}
+
+		return is_array( $row ) ? $this->normalize_row( $row ) : null;
+	}
+
+	/**
+	 * Returns an RSVP's check-in code, lazily generating and persisting one
+	 * for legacy rows created before DB 1.8.0 (UF-06).
+	 *
+	 * @param int $id RSVP row ID.
+	 * @return string 24-hex code, or '' if the row does not exist.
+	 */
+	public function ensure_checkin_code( int $id ): string {
+		global $wpdb;
+
+		$row = $this->get( $id );
+
+		if ( null === $row ) {
+			return '';
+		}
+
+		$existing = self::normalize_checkin_code( (string) ( $row['checkin_code'] ?? '' ) );
+
+		if ( '' !== $existing ) {
+			return $existing;
+		}
+
+		$table = $this->table();
+		$code  = bin2hex( random_bytes( 12 ) );
+
+		$update_query = "UPDATE {$table} SET checkin_code = %s WHERE id = %d AND checkin_code IS NULL";
+
+		$wpdb->query(
+			$wpdb->prepare(
+				$update_query, // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- $table from $wpdb->prefix.
+				$code,
+				$id
+			)
+		);
+
+		$fresh = $this->get( $id );
+
+		return is_array( $fresh ) ? self::normalize_checkin_code( (string) ( $fresh['checkin_code'] ?? '' ) ) : '';
+	}
 
 	/**
 	 * Resolves a raw manage token to its row (DECISIONS #39). The DB stores
@@ -1371,6 +1507,7 @@ final class Rsvp_Repository {
 			'email'         => (string) ( $row['email'] ?? '' ),
 			'status'        => (string) ( $row['status'] ?? '' ),
 			'guests'        => isset( $row['guests'] ) ? max( 1, (int) $row['guests'] ) : 1,
+			'checkin_code'  => isset( $row['checkin_code'] ) ? (string) $row['checkin_code'] : '',
 			// DB 1.7.0: NULL = not given; consumers read ''.
 			'phone'         => (string) ( $row['phone'] ?? '' ),
 			'attendee_note' => (string) ( $row['attendee_note'] ?? '' ),

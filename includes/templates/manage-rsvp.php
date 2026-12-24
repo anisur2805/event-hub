@@ -30,7 +30,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @var array<string,mixed>|null $event_hub_row       Repository row or null.
  * @var \WP_Post|null            $event_hub_event     Event post or null.
  * @var string                   $event_hub_state     Status arg or ''.
- * @var int                      $event_hub_position  Waitlist FIFO position (0 = n/a).
+ * @var int                      $event_hub_position      Waitlist FIFO position (0 = n/a).
+ * @var string                   $event_hub_checkin_code  Check-in code for QR pass (going rows only, UF-06).
  */
 
 $event_hub_states = array(
@@ -108,6 +109,23 @@ get_header();
 							<p class="eh-manage__online-label"><?php esc_html_e( 'Join online', 'event-hub' ); ?></p>
 							<p><a class="eh-manage__online-link" href="<?php echo esc_url( $event_hub_online ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html( $event_hub_online ); ?></a></p>
 							<p class="eh-manage__online-hint"><?php esc_html_e( 'This link is for you — please do not share it.', 'event-hub' ); ?></p>
+						</div>
+					<?php endif; ?>
+					<?php
+					$event_hub_qr_code = isset( $event_hub_checkin_code ) ? (string) $event_hub_checkin_code : '';
+					$event_hub_qr_svg  = '' !== $event_hub_qr_code ? \EventHub\Qr_Generator::svg( 'EH1:' . strtoupper( $event_hub_qr_code ), 180 ) : '';
+					?>
+					<?php if ( '' !== $event_hub_qr_svg ) : ?>
+						<div class="eh-manage__qr">
+							<p class="eh-manage__qr-label"><?php esc_html_e( 'Check-in pass', 'event-hub' ); ?></p>
+							<div class="eh-manage__qr-frame">
+								<?php
+								// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Qr_Generator::svg() outputs escaped SVG primitives only.
+								echo $event_hub_qr_svg;
+								?>
+							</div>
+							<p class="eh-manage__qr-code"><code><?php echo esc_html( 'EH1:' . strtoupper( $event_hub_qr_code ) ); ?></code></p>
+							<p class="eh-manage__qr-hint"><?php esc_html_e( 'Show this code at check-in.', 'event-hub' ); ?></p>
 						</div>
 					<?php endif; ?>
 				<?php endif; ?>

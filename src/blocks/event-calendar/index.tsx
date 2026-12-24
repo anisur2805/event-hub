@@ -101,7 +101,7 @@ function Edit( { attributes, setAttributes }: EditProps ): ReactElement {
 			<Placeholder
 				label={ __( 'Event Calendar', 'event-hub' ) }
 				instructions={ __(
-					'The month grid renders on the site; this is a static preview.',
+					'The calendar renders on the site; this is a static preview.',
 					'event-hub'
 				) }
 			>

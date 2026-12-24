@@ -1,6 +1,6 @@
 # Event Hub — Upcoming Features & AI Implementation Plan
 
-Benchmark gap-closure backlog derived from comparing **Event Hub** (`v1.0.0`, DB `1.7.0`) against the top 2 WordPress event management plugins:
+Benchmark gap-closure backlog derived from comparing **Event Hub** (`v1.0.0`, DB `1.8.0`) against the top 2 WordPress event management plugins:
 1. **The Events Calendar** (+ **Event Tickets / Plus**, StellarWP)
 2. **Events Manager** (+ **Pro**, Marcus Sykes)
 
@@ -46,7 +46,7 @@ bin/run-tests.sh                 # PHPUnit integration suite (WP test env)
 
 | Layer | Current State |
 | :--- | :--- |
-| **Plugin / DB Version** | `EVENT_HUB_VERSION = 1.0.0`, `EVENT_HUB_DB_VERSION = 1.7.0` |
+| **Plugin / DB Version** | `EVENT_HUB_VERSION = 1.0.0`, `EVENT_HUB_DB_VERSION = 1.8.0` |
 | **Custom Table** | `{prefix}eh_rsvps` (`id, event_id, name, email, status, guests, created_at, checked_in_at, manage_token, reminded_at, status_notified_gen, phone, attendee_note`) |
 | **CPTs & Taxonomies** | `eh_event` (public, archive `/events/`), `eh_venue` (`publicly_queryable: false`), `eh_organizer` (`publicly_queryable: false`), taxonomy `eh_event_category` |
 | **Blocks (`src/blocks/`)** | `event-list` (grid/list + filters), `event-card`, `event-categories`, `event-calendar` (month/list), `rsvp-button` |
@@ -68,7 +68,7 @@ bin/run-tests.sh                 # PHPUnit integration suite (WP test env)
 | `UF-03` | A | Multi-day calendar spanning + Day/Week views + configurable cap | TEC / EM calendar views | None | M | — | Done |
 | `UF-04` | A | Shortcode compatibility layer (`[event_hub_*]`) | Classic / Elementor / Divi support | None | S | — | Done |
 | `UF-05` | B | Richer recurrence (yearly, Nth weekday, exclusions, bulk edit/delete) | TEC Pro / EM recurrence parity | None | L | — | Todo |
-| `UF-06` | B | QR code pass + mobile web check-in scanner | TEC Plus / EM Pro QR door scan | `1.8.0` (or reuse hash) | M | — | Todo |
+| `UF-06` | B | QR code pass + mobile web check-in scanner | TEC Plus / EM Pro QR door scan | `1.8.0` | M | — | Done |
 | `UF-07` | B | HTML email templates + post-event follow-up automation | TEC Promoter / EM HTML mail | `1.8.0` / `1.9.0` | M | — | Todo |
 | `UF-08` | B | Event import (ICS / CSV) & scheduled feed sync | TEC Event Aggregator | None (option/log) | L | `UF-02` (recommended) | Todo |
 | `UF-09` | C | Front-end event submission & moderation queue | TEC Community / EM submission | None | L | `UF-02` | Todo |
